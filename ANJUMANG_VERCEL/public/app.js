@@ -90,18 +90,14 @@ async function checkSession() {
   }
 }
 
-/* LOGIN — FIXED */
+/* LOGIN */
 $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault();
-
-  // Form reference को await से पहले सुरक्षित रखा गया है।
   const form = e.currentTarget;
   const f = new FormData(form);
   const b = form.querySelector('button');
-
   b.disabled = true;
   b.textContent = 'Login हो रहा है…';
-
   try {
     const d = await api('/api/session/login', {
       method: 'POST',
@@ -110,18 +106,12 @@ $('#loginForm').addEventListener('submit', async e => {
         password: f.get('password')
       })
     });
-
-    // FIX: e.currentTarget.reset() की जगह form.reset()
     form.reset();
-
     showSession(true, d.username || 'Admin');
     await loadFps();
-
     toast('Admin Authentication सफल।');
-
   } catch (err) {
     toast(err.message);
-
   } finally {
     b.disabled = false;
     b.textContent = 'Secure Login';
@@ -131,12 +121,8 @@ $('#loginForm').addEventListener('submit', async e => {
 /* LOGOUT */
 $('#logoutBtn').addEventListener('click', async () => {
   try {
-    await api('/api/session/logout', {
-      method: 'POST',
-      body: '{}'
-    });
+    await api('/api/session/logout', { method: 'POST', body: '{}' });
   } catch {}
-
   report = null;
   $('#results').classList.add('hidden');
   showSession(false);
@@ -155,98 +141,74 @@ function progress(title, pct, text) {
 /* GENERATE REPORT */
 $('#generateForm').addEventListener('submit', async e => {
   e.preventDefault();
-
   if (busy) return;
-
   const f = new FormData(e.currentTarget);
   const fpsId = String(f.get('fpsId')).trim();
   const month = String(f.get('month'));
   const year = String(f.get('year'));
-
   if (!fpsId || !month || !year) {
     return toast('FPS, महीना और वर्ष चुनें।');
   }
-
   busy = true;
-
   const b = $('#generateBtn');
   b.disabled = true;
   b.textContent = 'Processing…';
-
   $('#results').classList.add('hidden');
-
   progress(
-    'SmartPDS Key Register से डेटा प्राप्त हो रहा है',
+    'SmartPDS Key Register + Transaction से डेटा प्राप्त हो रहा है',
     12,
-    'ANJUMANG Admin session और SmartPDS request जाँची जा रही है।'
+    'ANJUMANG Admin session और SmartPDS requests जाँची जा रही हैं।'
   );
-
   try {
     const d = await api('/api/reports/generate', {
       method: 'POST',
       body: JSON.stringify({ fpsId, month, year })
     });
-
     report = d;
     selected = new Set(d.rows.map((_, i) => i));
-
     progress(
       'Final report तैयार',
       100,
       `${d.rows.length} Key Register रिकॉर्ड मिले।`
     );
-
     renderReport();
     $('#results').classList.remove('hidden');
-
     await logAction('PREPARED');
-
     toast(
       d.savedToSheets
         ? 'रिपोर्ट तैयार और Google Sheets में सेव हुई।'
         : `रिपोर्ट तैयार। Sheets save स्थिति: ${d.saveWarning || 'सेव नहीं हुई'}`
     );
-
     if (!d.savedToSheets) {
       $('#logStatus').textContent =
         'चेतावनी: ' + (d.saveWarning || 'Google Sheets में सेव नहीं हुई।');
     }
-
   } catch (err) {
     progress('रिपोर्ट तैयार नहीं हुई', 0, err.message);
     toast(err.message);
-
   } finally {
     busy = false;
     b.disabled = false;
     b.textContent = 'Generate Report';
-
-    setTimeout(() => {
-      $('#progress').classList.add('hidden');
-    }, errDelay());
+    setTimeout(() => { $('#progress').classList.add('hidden'); }, errDelay());
   }
 });
 
-function errDelay() {
-  return 7000;
-}
+function errDelay() { return 7000; }
 
 /* REPORT RENDER */
 function renderReport() {
   const d = report;
-
   $('#stats').innerHTML = [
     ['कुल Key Register', d.keyRegisterCount],
-    ['Non-Transaction', 'अगला चरण'],
-    ['Portability', 'अगला चरण'],
-    ['Mismatch', 'अगला चरण']
+    ['Own Shop', d.ownShopCount ?? '—'],
+    ['Portability', d.portabilityCount ?? '—'],
+    ['Non-Transaction', d.nonTxnCount ?? '—']
   ].map(([k, v]) =>
     `<div class="stat"><b>${typeof v === 'number' ? v.toLocaleString('en-IN') : esc(v)}</b><span>${k}</span></div>`
   ).join('');
-
   $('#reportMeta').textContent =
     `FPS ${d.fpsId} · ${d.month}/${d.year} · ${d.rows.length} रिकॉर्ड · ${d.totalBatches} batch`;
-
   $('#rows').innerHTML = d.rows.map((r, i) =>
     `<tr>
       <td><input type="checkbox" data-i="${i}" ${selected.has(i) ? 'checked' : ''}></td>
@@ -258,7 +220,6 @@ function renderReport() {
       <td>${esc(r.units)}</td>
     </tr>`
   ).join('');
-
   $('#rows').querySelectorAll('input').forEach(c => {
     c.addEventListener('change', () => {
       const i = Number(c.dataset.i);
@@ -266,32 +227,22 @@ function renderReport() {
       syncSelectAll();
     });
   });
-
   syncSelectAll();
 }
 
-/* HTML ESCAPE */
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
 }
 
-/* SELECT CUSTOMER */
 function syncSelectAll() {
   $('#selectAll').checked =
     !!report?.rows.length && selected.size === report.rows.length;
 }
 
 $('#selectAll').addEventListener('change', e => {
-  selected = e.target.checked
-    ? new Set(report.rows.map((_, i) => i))
-    : new Set();
-
+  selected = e.target.checked ? new Set(report.rows.map((_, i) => i)) : new Set();
   renderReport();
 });
 
@@ -309,206 +260,22 @@ function chosen() {
   return report.rows.filter((_, i) => selected.has(i));
 }
 
-/* CSV EXPORT */
 function csvCell(v) {
   return '"' + String(v ?? '').replace(/"/g, '""') + '"';
 }
 
 $('#csvBtn').addEventListener('click', async () => {
   const rows = chosen();
-
-  if (!rows.length) {
-    return toast('कम से कम एक ग्राहक चुनें।');
-  }
-
-  const header = [
-    'क्रम',
-    'नाम',
-    'पिता / पति',
-    'माता',
-    'राशन कार्ड नंबर',
-    'योजना',
-    'यूनिट'
-  ];
-
+  if (!rows.length) return toast('कम से कम एक ग्राहक चुनें।');
+  const header = ['क्रम','नाम','पिता / पति','माता','राशन कार्ड नंबर','योजना','यूनिट'];
   const lines = [
     header,
     ...rows.map((r, i) => [
-      r.sl || i + 1,
-      r.name,
-      r.fatherHusband,
-      r.motherName,
-      r.maskedRc,
-      r.scheme,
-      r.units
+      r.sl || i + 1, r.name, r.fatherHusband, r.motherName, r.maskedRc, r.scheme, r.units
     ])
   ].map(a => a.map(csvCell).join(','));
-
   download(
-    new Blob(['\ufeff' + lines.join('\r\n')], {
-      type: 'text/csv;charset=utf-8'
-    }),
+    new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
     `ANJUMANG_KeyRegister_${report.fpsId}_${report.month}-${report.year}.csv`
   );
-
-  await logAction('DOWNLOADED', rows.length);
-  toast('CSV डाउनलोड हो गई। अब आप स्वयं भेज सकते हैं।');
-});
-
-/* FILE DOWNLOAD */
-function download(blob, name) {
-  const u = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-
-  a.href = u;
-  a.download = name;
-  a.click();
-
-  setTimeout(() => URL.revokeObjectURL(u), 2000);
-}
-
-/* PDF / PRINT */
-$('#pdfBtn').addEventListener('click', async () => {
-  const rows = chosen();
-
-  if (!rows.length) {
-    return toast('कम से कम एक ग्राहक चुनें।');
-  }
-
-  const w = window.open('', '_blank');
-
-  if (!w) {
-    return toast('Popup allow करें।');
-  }
-
-  const html = `<!doctype html>
-<html lang="hi">
-<head>
-<meta charset="utf-8">
-<title>ANJUMANG Report</title>
-<style>
-body {
-  font-family: Arial, 'Noto Sans Devanagari', sans-serif;
-  padding: 24px;
-  color: #111;
-}
-h2, p {
-  text-align: center;
-  margin: 5px;
-}
-table {
-  border-collapse: collapse;
-  width: 100%;
-  margin-top: 20px;
-  font-size: 12px;
-}
-th, td {
-  border: 1px solid #555;
-  padding: 7px;
-  text-align: left;
-}
-th {
-  background: #eee;
-}
-@page {
-  size: A4 landscape;
-  margin: 12mm;
-}
-</style>
-</head>
-<body>
-<h2>ANJUMANG — Key Register Customer List</h2>
-<p>${esc(report.header)}</p>
-<p>FPS: ${esc(report.fpsId)} | Month: ${report.month}/${report.year} | Selected: ${rows.length}</p>
-<table>
-<thead>
-<tr>
-<th>क्रम</th>
-<th>नाम</th>
-<th>पिता / पति</th>
-<th>माता</th>
-<th>राशन कार्ड नंबर</th>
-<th>योजना</th>
-<th>यूनिट</th>
-</tr>
-</thead>
-<tbody>
-${rows.map((r, i) =>
-  `<tr>
-    <td>${esc(r.sl || i + 1)}</td>
-    <td>${esc(r.name)}</td>
-    <td>${esc(r.fatherHusband)}</td>
-    <td>${esc(r.motherName)}</td>
-    <td>${esc(r.maskedRc)}</td>
-    <td>${esc(r.scheme)}</td>
-    <td>${esc(r.units)}</td>
-  </tr>`
-).join('')}
-</tbody>
-</table>
-<script>
-window.onload = () => window.print()
-<\/script>
-</body>
-</html>`;
-
-  w.document.write(html);
-  w.document.close();
-
-  await logAction('DOWNLOADED', rows.length);
-});
-
-/* MANUAL SEND */
-$('#sentBtn').addEventListener('click', async () => {
-  const rows = chosen();
-
-  if (!rows.length) {
-    return toast('कम से कम एक ग्राहक चुनें।');
-  }
-
-  if (!confirm(`${rows.length} ग्राहक की रिपोर्ट आपने स्वयं भेज दी है?`)) {
-    return;
-  }
-
-  try {
-    await logAction('SENT_MANUALLY', rows.length);
-
-    $('#logStatus').textContent =
-      `${new Date().toLocaleString('hi-IN')} — ${rows.length} ग्राहक: Manual Send दर्ज`;
-
-    toast('Manual Send का रिकॉर्ड सेव हो गया।');
-
-  } catch (e) {
-    toast(e.message);
-  }
-});
-
-/* ACTIVITY LOG */
-async function logAction(action, count = report?.rows?.length || 0) {
-  if (!report) return;
-
-  try {
-    await api('/api/reports/log', {
-      method: 'POST',
-      body: JSON.stringify({
-        fpsId: report.fpsId,
-        month: report.month,
-        year: report.year,
-        action,
-        recordCount: count,
-        note: ''
-      })
-    });
-
-    $('#logStatus').textContent =
-      `${new Date().toLocaleString('hi-IN')} — ${action} — ${count} ग्राहक`;
-
-  } catch (e) {
-    $('#logStatus').textContent =
-      'Log save नहीं हुआ: ' + e.message;
-  }
-}
-
-/* INITIALIZE */
-initFilters();
-checkSession();
+  await logAction('DOWNLOADED',
