@@ -13,7 +13,6 @@ export default async function handler(req,res){
   if(!fps)return json(res,404,{ok:false,error:'यह FPS ID, FPS_Master में नहीं मिली।'});
   if(!fps.distCode||!fps.afsoCode)return json(res,422,{ok:false,error:'FPS_Master में इस दुकान के dist_code और afso_code भरें।'});
 
-  // 1) Key Register
   const krEndpoint='https://smartpds.up.gov.in/Epos_Spring/KeyRegister/getfpsKeyRegisterCardsList';
   const krHeaders={'Accept':'application/json, text/plain, */*','Content-Type':'application/json;charset=UTF-8','Origin':'https://smartpds.up.gov.in','Referer':'https://smartpds.up.gov.in/Epos_Spring/'};
   if(process.env.SMARTPDS_COOKIE)krHeaders.Cookie=process.env.SMARTPDS_COOKIE;
@@ -28,7 +27,6 @@ export default async function handler(req,res){
   const records=krData.data.map(r=>({rc_id:r.rc_id,units:r.units,family_head:r.family_head,scheme_name_en:r.scheme_name_en,'Wheat-12':r['Wheat-12'],'FRice-12':r['FRice-12'],'Sugar-12':r['Sugar-12']}));
   const saved=await saveKeyRegister({fpsId,month,year,heading:krData.heading||'',records});
 
-  // 2) Transactions — API error पर report generate नहीं होगी
   let txnData;
   try{
     txnData=await fetchTransactions({fpsId,month,year,distCode:fps.distCode,afsoCode:fps.afsoCode});
@@ -37,11 +35,9 @@ export default async function handler(req,res){
   }
   const savedTxn=await saveTransactions({fpsId,month,year,records:txnData.records});
 
-  // 3) Categorization
   const keyRcs=records.map(r=>String(r.rc_id||'').trim());
   const cat=categorizeTransactions(txnData.records,keyRcs);
 
-  // 4) safeRows — full RC
   const safeRows=records.map((r,i)=>({sl:i+1,name:r.family_head==='NA'?'':r.family_head||'',fatherHusband:'',maskedRc:String(r.rc_id||''),scheme:r.scheme_name_en||'',units:r.units??''}));
 
   return json(res,200,{
