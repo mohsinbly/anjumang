@@ -84,7 +84,7 @@ async function loadFps() {
 async function checkSession() {
   try {
     const d = await api('/api/session/me', { headers: {} });
-    showSession(true, d.username || 'Admin');
+    showSession(true, d.username || d.operatorFpsId);
     await loadFps();
   } catch {
     showSession(false);
@@ -107,7 +107,7 @@ $('#loginForm').addEventListener('submit', async e => {
     const d = await api('/api/session/login', {
       method: 'POST',
       body: JSON.stringify({
-        username: f.get('username'),
+        fpsId: f.get('fpsId'),
         password: f.get('password')
       })
     });
@@ -115,7 +115,7 @@ $('#loginForm').addEventListener('submit', async e => {
     // FIX: e.currentTarget.reset() की जगह form.reset()
     form.reset();
 
-    showSession(true, d.username || 'Admin');
+    showSession(true, d.username || d.operatorFpsId);
     await loadFps();
 
     toast('Admin Authentication सफल।');
@@ -177,9 +177,9 @@ $('#generateForm').addEventListener('submit', async e => {
   $('#results').classList.add('hidden');
 
   progress(
-    'SmartPDS Key Register से डेटा प्राप्त हो रहा है',
+    'Live API से डेटा प्राप्त हो रहा है',
     12,
-    'ANJUMANG Admin session और SmartPDS request जाँची जा रही है।'
+    'FPS की स्थिति और authenticated session जाँचा जा रहा है।'
   );
 
   try {
@@ -194,7 +194,7 @@ $('#generateForm').addEventListener('submit', async e => {
     progress(
       'Final report तैयार',
       100,
-      `${d.rows.length} Key Register रिकॉर्ड मिले।`
+      `${d.totalBatches} batch पूरी हुई। ${d.rows.length} रिकॉर्ड मिले।`
     );
 
     renderReport();
@@ -228,6 +228,38 @@ $('#generateForm').addEventListener('submit', async e => {
   }
 });
 
+/* KEY REGISTER — FULL RC FROM GOOGLE SHEETS */
+$('#keyRegisterBtn').addEventListener('click', async () => {
+  if (busy) return;
+  const f = new FormData($('#generateForm'));
+  const fpsId = String(f.get('fpsId') || '').trim();
+  const month = String(f.get('month') || '');
+  const year = String(f.get('year') || '');
+  if (!fpsId || !month || !year) return toast('FPS, महीना और वर्ष चुनें।');
+  busy = true;
+  const b = $('#keyRegisterBtn');
+  b.disabled = true;
+  b.textContent = 'Key Register लोड हो रहा है…';
+  try {
+    const d = await api('/api/key-register/list', {
+      method: 'POST',
+      body: JSON.stringify({fpsId, month, year})
+    });
+    report = d;
+    selected = new Set(d.rows.map((_, i) => i));
+    renderReport();
+    $('#results').classList.remove('hidden');
+    toast(`${d.rows.length} पूरे RC नंबर Google Sheets से लोड हुए।`);
+    if (!d.rows.length) toast('इस FPS और अवधि के लिए Key_Register में रिकॉर्ड नहीं मिला।');
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    busy = false;
+    b.disabled = false;
+    b.textContent = 'Key Register (Full RC) देखें';
+  }
+});
+
 function errDelay() {
   return 7000;
 }
@@ -237,12 +269,12 @@ function renderReport() {
   const d = report;
 
   $('#stats').innerHTML = [
-    ['कुल Key Register', d.keyRegisterCount],
-    ['Non-Transaction', 'अगला चरण'],
-    ['Portability', 'अगला चरण'],
-    ['Mismatch', 'अगला चरण']
+    ['कुल राशन कार्ड', d.keyRegisterCount],
+    ['Non-Transaction', d.nonTxnCount],
+    ['Portability', d.portedCount],
+    ['Mismatch', d.mismatchCount]
   ].map(([k, v]) =>
-    `<div class="stat"><b>${typeof v === 'number' ? v.toLocaleString('en-IN') : esc(v)}</b><span>${k}</span></div>`
+    `<div class="stat"><b>${Number(v || 0).toLocaleString('en-IN')}</b><span>${k}</span></div>`
   ).join('');
 
   $('#reportMeta').textContent =
@@ -254,7 +286,7 @@ function renderReport() {
       <td>${esc(r.sl)}</td>
       <td>${esc(r.name)}</td>
       <td>${esc(r.fatherHusband)}</td>
-      <td>${esc(r.maskedRc)}</td>
+      <td>${esc(r.fullRc || r.maskedRc || '')}</td>
       <td>${esc(r.scheme)}</td>
       <td>${esc(r.units)}</td>
     </tr>`
@@ -327,7 +359,7 @@ $('#csvBtn').addEventListener('click', async () => {
     'नाम',
     'पिता / पति',
     'माता',
-    'Masked राशन कार्ड',
+    report.mode === 'key-register' ? 'पूरा राशन कार्ड नंबर' : 'Masked राशन कार्ड',
     'योजना',
     'यूनिट'
   ];
@@ -339,7 +371,7 @@ $('#csvBtn').addEventListener('click', async () => {
       r.name,
       r.fatherHusband,
       r.motherName,
-      r.maskedRc,
+      r.fullRc || r.maskedRc,
       r.scheme,
       r.units
     ])
@@ -349,7 +381,7 @@ $('#csvBtn').addEventListener('click', async () => {
     new Blob(['\ufeff' + lines.join('\r\n')], {
       type: 'text/csv;charset=utf-8'
     }),
-    `ANJUMANG_KeyRegister_${report.fpsId}_${report.month}-${report.year}.csv`
+    `ANJUMANG_${report.fpsId}_${report.month}-${report.year}.csv`
   );
 
   await logAction('DOWNLOADED', rows.length);
@@ -418,7 +450,7 @@ th {
 </style>
 </head>
 <body>
-<h2>ANJUMANG — Key Register Customer List</h2>
+<h2>ANJUMANG — ${report.mode === 'key-register' ? 'Key Register' : 'Non-Transaction Customer List'}</h2>
 <p>${esc(report.header)}</p>
 <p>FPS: ${esc(report.fpsId)} | Month: ${report.month}/${report.year} | Selected: ${rows.length}</p>
 <table>
@@ -428,7 +460,7 @@ th {
 <th>नाम</th>
 <th>पिता / पति</th>
 <th>माता</th>
-<th>Masked RC</th>
+<th>${report.mode === 'key-register' ? 'पूरा RC नंबर' : 'Masked RC'}</th>
 <th>योजना</th>
 <th>यूनिट</th>
 </tr>
@@ -440,7 +472,7 @@ ${rows.map((r, i) =>
     <td>${esc(r.name)}</td>
     <td>${esc(r.fatherHusband)}</td>
     <td>${esc(r.motherName)}</td>
-    <td>${esc(r.maskedRc)}</td>
+    <td>${esc(r.fullRc || r.maskedRc || '')}</td>
     <td>${esc(r.scheme)}</td>
     <td>${esc(r.units)}</td>
   </tr>`
