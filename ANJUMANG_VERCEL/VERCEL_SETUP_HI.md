@@ -1,11 +1,10 @@
-# Vercel Setup — ANJUMANG
+# Vercel Setup — ANJUMANG Independent Backend
 
-1. इस folder को GitHub repository में upload करें और Vercel में import करें।
-2. Vercel Project → Settings → Environment Variables में ये variables set करें: `SPREADSHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SESSION_SECRET`।
-3. `SESSION_SECRET` बनाने के लिए local terminal में चलाएँ: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
-4. Google Sheet को service account email के साथ Editor access दें।
-5. Deploy करें, फिर ANJUMANG Admin username/password से login करें।
-6. FPS_Master से FPS चुनें, Month/Year चुनें और मौजूदा Generate Report button दबाएँ।
-
-## Data source
-Report सीधे Google Sheets के `Key_Register` tab से पढ़ती है। पूरा `RC_ID` Dashboard, CSV और Print/PDF में आता है। `Transactions` tab में transaction rows आने और matching logic लागू होने तक report को Non-Transaction report न समझें।
+1. Vercel project का Root Directory `ANJUMANG_VERCEL` रखें।
+2. Google Sheets API enable करें और service account को अपनी spreadsheet में Editor share करें।
+3. Vercel Environment Variables में `SESSION_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SPREADSHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY` configure करें।
+4. `FPS_Master` header row में `fps_id`, `fps_name`, `dist_code`, `afso_code` रखें। प्रत्येक FPS की वास्तविक SmartPDS codes भरें।
+5. SmartPDS यदि valid authorized session cookie मांगता है तो केवल current authorized session को server-side `SMARTPDS_COOKIE` में रखें। Captured/expired cookies इस्तेमाल न करें।
+6. Deploy करें, Admin login करें, एक authorized FPS और known month/year पर Key Register test करें।
+7. Google Sheets में `Key_Register` tab और record count verify करें।
+8. Failure पर response में दिए HTTP status / rep_message देखें। Authentication controls को bypass न करें।

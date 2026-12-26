@@ -1,3 +1,5 @@
-# Backend Notes
+# Removed upstream integration
 
-इस संस्करण में ANIMADHU SEWA upstream integration हटाया गया है। Authentication local ANJUMANG environment variables से है। Report source Google Sheets का `Key_Register` tab है। Full `RC_ID` को `fullRc` field के रूप में दिखाया/डाउनलोड किया जाता है।
+यह build अब ANIMADHU SEWA के login या API contract पर निर्भर नहीं है। पुरानी API notes केवल इतिहास के लिए थीं; उन्हें runtime में इस्तेमाल नहीं किया जाता।
+
+वर्तमान data source: user-provided SmartPDS Key Register endpoint capture. इसके request/response contract को `api/reports/generate.js` में लागू किया गया है। Live authentication/session acceptance अभी deployment पर सत्यापित करना बाकी है।

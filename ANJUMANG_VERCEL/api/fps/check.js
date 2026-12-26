@@ -1,2 +1,10 @@
-import {json,method} from '../../lib/http.js'; import {getSession} from '../../lib/session.js'; import {readFpsMaster} from '../../lib/sheets.js';
-export default async function handler(req,res){if(!method(req,res,['GET']))return;if(!getSession(req))return json(res,401,{ok:false,error:'पहले Admin login करें।'});const id=String(req.query.fpsId||'').trim();if(!/^\d{5,15}$/.test(id))return json(res,400,{ok:false,error:'सही FPS ID दें।'});try{const fps=await readFpsMaster(),item=fps.find(x=>x.fpsId===id);return item?json(res,200,{ok:true,data:item}):json(res,404,{ok:false,error:'यह FPS ID FPS_Master में नहीं मिली।'});}catch(e){return json(res,503,{ok:false,error:e.message||'FPS check failed'});}}
+import {json,method} from '../../lib/http.js';
+import {getSession} from '../../lib/session.js';
+import {readFpsMaster} from '../../lib/sheets.js';
+export default async function handler(req,res){
+ if(!method(req,res,['GET']))return;
+ if(!getSession(req))return json(res,401,{ok:false,error:'Admin login आवश्यक है।'});
+ const id=String(req.query?.fpsId||'').trim();
+ try{const fps=(await readFpsMaster()).find(x=>x.fpsId===id);return json(res,200,{ok:true,isListed:!!fps,fps:fps||null});}
+ catch(e){return json(res,503,{ok:false,error:e.message});}
+}
