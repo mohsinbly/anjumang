@@ -1,2 +1,3 @@
-import {json,method} from '../../lib/http.js';import {clearSession,getSession} from '../../lib/session.js';import {upstream} from '../../lib/upstream.js';
-export default async function handler(req,res){if(!method(req,res,['POST']))return;const s=getSession(req);if(s){try{await upstream('/api/auth/logout',{method:'POST',session:s,body:{},timeout:8000});}catch{}}clearSession(res);return json(res,200,{ok:true});}
+import {json,method} from '../../lib/http.js';
+import {clearSession} from '../../lib/session.js';
+export default async function handler(req,res){if(!method(req,res,['POST']))return;clearSession(res);return json(res,200,{ok:true});}

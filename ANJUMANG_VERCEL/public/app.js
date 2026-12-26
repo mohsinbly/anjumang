@@ -84,7 +84,7 @@ async function loadFps() {
 async function checkSession() {
   try {
     const d = await api('/api/session/me', { headers: {} });
-    showSession(true, d.username || d.operatorFpsId);
+    showSession(true, d.username || 'Admin');
     await loadFps();
   } catch {
     showSession(false);
@@ -107,7 +107,7 @@ $('#loginForm').addEventListener('submit', async e => {
     const d = await api('/api/session/login', {
       method: 'POST',
       body: JSON.stringify({
-        fpsId: f.get('fpsId'),
+        username: f.get('username'),
         password: f.get('password')
       })
     });
@@ -115,7 +115,7 @@ $('#loginForm').addEventListener('submit', async e => {
     // FIX: e.currentTarget.reset() की जगह form.reset()
     form.reset();
 
-    showSession(true, d.username || d.operatorFpsId);
+    showSession(true, d.username || 'Admin');
     await loadFps();
 
     toast('Admin Authentication सफल।');
@@ -177,9 +177,9 @@ $('#generateForm').addEventListener('submit', async e => {
   $('#results').classList.add('hidden');
 
   progress(
-    'Live API से डेटा प्राप्त हो रहा है',
+    'SmartPDS Key Register से डेटा प्राप्त हो रहा है',
     12,
-    'FPS की स्थिति और authenticated session जाँचा जा रहा है।'
+    'ANJUMANG Admin session और SmartPDS request जाँची जा रही है।'
   );
 
   try {
@@ -194,7 +194,7 @@ $('#generateForm').addEventListener('submit', async e => {
     progress(
       'Final report तैयार',
       100,
-      `${d.totalBatches} batch पूरी हुई। ${d.rows.length} रिकॉर्ड मिले।`
+      `${d.rows.length} Key Register रिकॉर्ड मिले।`
     );
 
     renderReport();
@@ -237,12 +237,12 @@ function renderReport() {
   const d = report;
 
   $('#stats').innerHTML = [
-    ['कुल राशन कार्ड', d.keyRegisterCount],
-    ['Non-Transaction', d.nonTxnCount],
-    ['Portability', d.portedCount],
-    ['Mismatch', d.mismatchCount]
+    ['कुल Key Register', d.keyRegisterCount],
+    ['Non-Transaction', 'अगला चरण'],
+    ['Portability', 'अगला चरण'],
+    ['Mismatch', 'अगला चरण']
   ].map(([k, v]) =>
-    `<div class="stat"><b>${Number(v || 0).toLocaleString('en-IN')}</b><span>${k}</span></div>`
+    `<div class="stat"><b>${typeof v === 'number' ? v.toLocaleString('en-IN') : esc(v)}</b><span>${k}</span></div>`
   ).join('');
 
   $('#reportMeta').textContent =
@@ -349,7 +349,7 @@ $('#csvBtn').addEventListener('click', async () => {
     new Blob(['\ufeff' + lines.join('\r\n')], {
       type: 'text/csv;charset=utf-8'
     }),
-    `ANJUMANG_${report.fpsId}_${report.month}-${report.year}.csv`
+    `ANJUMANG_KeyRegister_${report.fpsId}_${report.month}-${report.year}.csv`
   );
 
   await logAction('DOWNLOADED', rows.length);
@@ -418,7 +418,7 @@ th {
 </style>
 </head>
 <body>
-<h2>ANJUMANG — Non-Transaction Customer List</h2>
+<h2>ANJUMANG — Key Register Customer List</h2>
 <p>${esc(report.header)}</p>
 <p>FPS: ${esc(report.fpsId)} | Month: ${report.month}/${report.year} | Selected: ${rows.length}</p>
 <table>

@@ -1,24 +1,33 @@
-# ANJUMANG — Vercel Manual Operator System v3.0
+# ANJUMANG — Independent Backend (Stage 1)
 
-यह नया standalone operator portal है। दुकानदारों का login नहीं है। केवल Admin/Operator अपने अधिकृत ANIMADHU SEWA FPS account से authenticate करेगा। इसके बाद target FPS, month और year चुनकर Non-Transaction report निकालेगा और स्वयं PDF/CSV डाउनलोड करके भेजेगा।
+यह build पुराने ANJUMANG frontend और Vercel architecture को आगे बढ़ाता है। ANIMADHU SEWA login/API dependency हटाई गई है। Admin authentication अब ANJUMANG के अपने environment credentials से होती है।
 
-## तय Architecture
-- Vercel: Frontend + serverless backend + authenticated upstream proxy
-- Google Sheets: Ration_Cards और Manual_Service_Log database
-- Upstream: `https://animadhusewa.in`
-- Wallet / Pass / Fee / Payment / Usage Limit: शामिल नहीं
-- Automatic WhatsApp/SMS: शामिल नहीं
+## इस build में
+- Vercel frontend + serverless backend
+- Google Sheets database (FPS_Master, Key_Register, Manual_Service_Log)
+- ANJUMANG Admin username/password session (AES-256-GCM, HttpOnly cookie)
+- SmartPDS Key Register endpoint integration: `POST /Epos_Spring/KeyRegister/getfpsKeyRegisterCardsList`
+- FPS Master से `dist_code`, `afso_code`, `fps_id` लेकर SmartPDS request
+- Key Register rows को `Key_Register` tab में upsert
+- CSV / Print-PDF और Manual Send log
+- ANIMADHU SEWA upstream login, auth/me, FPS check और Non-Transaction calls हटाए गए
 
-## ZIP में क्या है
-- `public/`: Hindi Admin UI, customer selection, CSV export, print-to-PDF
-- `api/session/`: secure login, session check, logout
-- `api/fps/check.js`: target FPS status check
-- `api/reports/generate.js`: live Non-Transaction API + automatic batch continuation + final validation + Sheets save
-- `api/reports/log.js`: Manual Send activity log
-- `lib/session.js`: AES-256-GCM encrypted HttpOnly session cookie
-- `lib/upstream.js`: server-side ANIMADHU API client
-- `lib/sheets.js`: Google Sheets read/append/upsert helpers
-- `docs/API_CONTRACT_NOTES_HI.md`: user-provided captures से निकले API contract notes
+## FPS_Master में आवश्यक columns
+`fps_id`, `fps_name` (या `name`), `dist_code`, `afso_code`  
+पुराने district/block/gp/status columns भी रख सकते हैं।
 
-## महत्वपूर्ण सीमा
-इस package में upstream login endpoint और Non-Transaction endpoint का integration source capture पर आधारित है, लेकिन आपके ANIMADHU account के साथ live end-to-end test इस environment से नहीं किया गया। इसलिए इसे deploy करने के बाद पहले एक test FPS/month पर जाँचना अनिवार्य है। Session refresh endpoint capture में प्रमाणित नहीं है; session expire होने पर Admin को दोबारा login करना होगा।
+## Vercel Environment Variables
+- `SESSION_SECRET`: 32-byte base64 secret
+- `ADMIN_USERNAME`: अपना ANJUMANG admin username
+- `ADMIN_PASSWORD`: मजबूत admin password
+- `SPREADSHEET_ID`: Google Spreadsheet ID
+- `GOOGLE_SERVICE_ACCOUNT_EMAIL`: service account email
+- `GOOGLE_PRIVATE_KEY`: service account private key; newlines को `\n` रूप में रखें
+- `SMARTPDS_COOKIE`: केवल तभी, जब SmartPDS आपके अधिकृत portal session के बिना API request स्वीकार न करे। इसमें current session cookie हो; पुराना captured cookie नहीं।
+
+## महत्त्वपूर्ण सीमाएँ
+1. आपके दिए capture में SmartPDS API का successful response और payload उपलब्ध है। इस environment में live portal call / account session test नहीं किया गया।
+2. Request headers/authentication की पूर्ण पुष्टि अभी नहीं है। इसलिए API failure पर स्पष्ट error आएगा; कोई bypass या fake data नहीं।
+3. यह Stage 1 केवल Key Register import और storage है। Non-Transaction / Portability final calculation अभी implement नहीं है, क्योंकि उसके लिए वास्तविक transaction/SRC source contract और matching rules को अलग से जोड़ना होगा।
+4. `Key_Register` tab में वास्तविक RC_ID सेव होता है ताकि आगे matching हो सके। इस Sheet को केवल authorized admin/service account तक सीमित रखें।
+5. पुरानी `Ration_Cards` और अन्य Sheets delete नहीं की जातीं।

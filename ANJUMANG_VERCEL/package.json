@@ -1,9 +1,16 @@
 {
   "name": "anjumang-manual-operator",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
-  "scripts": {"dev":"vercel dev", "start":"vercel dev"},
-  "dependencies": {"googleapis":"^144.0.0"},
-  "devDependencies": {"vercel":"^39.2.0"}
+  "scripts": {
+    "dev": "vercel dev",
+    "start": "vercel dev"
+  },
+  "dependencies": {
+    "googleapis": "^144.0.0"
+  },
+  "devDependencies": {
+    "vercel": "^39.2.0"
+  }
 }
