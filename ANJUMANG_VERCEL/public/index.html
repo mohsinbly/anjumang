@@ -3,6 +3,33 @@
 <section id="deskPanel" class="hidden"><div class="welcome"><div><div class="eyebrow">OPERATOR WORKSPACE</div><h2>रिपोर्ट तैयार करें</h2><p class="muted" id="operatorName">Authenticated operator</p></div><div class="live"><i></i> ANJUMANG Session</div></div>
 <div class="panel"><h3>1. FPS और Key Register अवधि चुनें</h3><form id="generateForm" class="filters"><label>FPS ID<select name="fpsId" id="fpsSelect" required><option value="">FPS Master से चुनें</option></select></label><label>महीना<select name="month" required></select></label><label>वर्ष<select name="year" required></select></label><button class="btn primary" id="generateBtn">Generate Report</button></form><div class="hint">FPS dropdown Google Sheets के FPS_Master से लोड होगा। Generate पर SmartPDS Key Register API call होगी। Partial batches अपने-आप चलेंगी। Final validation से पहले report save नहीं होगी।</div></div>
 <div id="progress" class="panel hidden"><div class="progressHead"><b id="progressTitle">Live API चल रही है…</b><span id="progressPct">0%</span></div><div class="bar"><i id="progressBar"></i></div><p class="muted" id="progressText">कृपया tab बंद न करें।</p></div>
-<div id="results" class="hidden"><div class="stats" id="stats"></div><div class="panel"><div class="resultHead"><div><h3>2. Key Register रिकॉर्ड</h3><p class="muted" id="reportMeta"></p></div><div class="actions"><button class="btn outline" id="allBtn">सभी चुनें</button><button class="btn outline" id="noneBtn">हटाएँ</button></div></div><div class="tableWrap"><table><thead><tr><th><input id="selectAll" type="checkbox" aria-label="सभी चुनें"></th><th>क्र.</th><th>नाम</th><th>पिता / पति</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th></tr></thead><tbody id="rows"></tbody></table></div><div class="downloadRow"><button class="btn primary" id="csvBtn">Excel-compatible CSV डाउनलोड</button><button class="btn outline" id="pdfBtn">PDF / Print</button><button class="btn dark" id="sentBtn">Manual Send दर्ज करें</button></div><p class="hint">राशन कार्ड नंबर पूरा दिखाया जाता है। यह सिस्टम WhatsApp/SMS अपने-आप नहीं भेजता।</p></div></div>
+
+<div id="results" class="hidden">
+  <div class="stats" id="stats"></div>
+  
+  <div class="panel">
+    <div class="resultHead">
+      <div><h3>2. Key Register रिकॉर्ड</h3><p class="muted" id="reportMeta"></p></div>
+      <div class="actions"><button class="btn outline" id="allBtn">सभी चुनें</button><button class="btn outline" id="noneBtn">हटाएँ</button></div>
+    </div>
+    <div class="tableWrap"><table><thead><tr><th><input id="selectAll" type="checkbox" aria-label="सभी चुनें"></th><th>क्र.</th><th>नाम</th><th>पिता / पति</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="downloadRow"><button class="btn primary" id="csvBtn">Excel-compatible CSV डाउनलोड</button><button class="btn outline" id="pdfBtn">PDF / Print</button><button class="btn dark" id="sentBtn">Manual Send दर्ज करें</button></div>
+    <p class="hint">राशन कार्ड नंबर पूरा दिखाया जाता है। यह सिस्टम WhatsApp/SMS अपने-आप नहीं भेजता।</p>
+  </div>
+
+  <!-- नया सेक्शन: केवल Non-Transaction कार्ड्स (52) -->
+  <div class="panel" id="nonTxnPanel">
+    <div class="resultHead">
+      <div><h3>3. Non-Transaction कार्ड्स</h3><p class="muted" id="nonTxnMeta">इस अवधि में जिन कार्ड्स का कोई Transaction नहीं हुआ।</p></div>
+      <div class="actions">
+        <button class="btn primary" id="nonTxnCsvBtn">CSV डाउनलोड</button>
+        <button class="btn outline" id="nonTxnPdfBtn">PDF / Print</button>
+      </div>
+    </div>
+    <div class="tableWrap"><table><thead><tr><th>क्र.</th><th>नाम</th><th>पिता / पति</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th></tr></thead><tbody id="nonTxnRows"></tbody></table></div>
+    <p class="hint">यह सूची केवल उन कार्ड्स की है जिनका Key Register में होने के बावजूद इस महीने Transaction नहीं हुआ (trans_status = F के आधार पर)।</p>
+  </div>
+</div>
+
 <div class="panel"><h3>Manual Send History</h3><p class="muted">डाउनलोड और स्वयं भेजने की कार्रवाई का रिकॉर्ड।</p><div id="logStatus" class="hint">अभी कोई नई कार्रवाई दर्ज नहीं हुई।</div></div></section>
 <div id="toast" role="status" aria-live="polite"></div></main><footer>ANJUMANG · Independent Admin Backend</footer></div><script src="/app.js" defer></script></body></html>
