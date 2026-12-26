@@ -6,7 +6,7 @@ const ENDPOINT = 'https://smartpds.up.gov.in/Epos_Spring/api/DetailedTrans/Rc';
 
 function monthEndDate(month, year) {
   const m = Number(month), y = Number(year);
-  const last = new Date(y, m, 0).getDate(); // m (1-12) का अंतिम दिन
+  const last = new Date(y, m, 0).getDate();
   return `${y}-${String(m).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
 }
 
@@ -52,14 +52,12 @@ export async function fetchTransactions({ fpsId, month, year, distCode, afsoCode
   };
 }
 
-// capture के आधार पर categorization
 export function categorizeTransactions(records, keyRegisterRcs) {
   const keySet = new Set((keyRegisterRcs || []).map(r => String(r).trim()));
 
-  // केवल trans_status === "F" को valid माना गया (assumption #1)
+  // Assumption #1: केवल trans_status === "F" को valid माना गया
   const valid = (records || []).filter(r => String(r.trans_status || '').toUpperCase() === 'F');
 
-  // unique RC — duplicate हटाकर
   const ownShop = new Set();
   const portability = new Set();
   const allTxnRcs = new Set();
