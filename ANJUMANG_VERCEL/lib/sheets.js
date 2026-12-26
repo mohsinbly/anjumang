@@ -37,3 +37,51 @@ export async function saveKeyRegister({fpsId,month,year,heading,records}){
  if(appends.length)await api.spreadsheets.values.append({spreadsheetId:id,range:'Key_Register!A:L',valueInputOption:'RAW',insertDataOption:'INSERT_ROWS',requestBody:{values:appends}});
  return rows.length;
 }
+
+export async function readKeyRegister({ fpsId, month, year }) {
+  const api = client(), id = process.env.SPREADSHEET_ID;
+  const r = await api.spreadsheets.values.get({ spreadsheetId: id, range: 'Key_Register!A2:L' }).catch(() => ({ data: { values: [] } }));
+  const vals = r.data.values || [];
+  return vals
+    .filter(row => String(row[0]) === String(fpsId) && String(row[1]) === String(month) && String(row[2]) === String(year))
+    .map(row => ({
+      rc_id: row[3] || '',
+      units: row[4] || '',
+      family_head: row[5] || '',
+      scheme_name_en: row[6] || '',
+      'Wheat-12': row[7] || '',
+      'FRice-12': row[8] || '',
+      'Sugar-12': row[9] || ''
+    }));
+}
+
+export async function saveTransactions({ fpsId, month, year, records }) {
+  const api = await ensureSheet('Transactions'), id = process.env.SPREADSHEET_ID;
+  const headers = ['FPS_ID','Month','Year','RC_ID','Txn_ID','Trans_Status','Scheme','Port_Check','Login_Time','Amount','Commodities','Source','Updated_At'];
+  const meta = await api.spreadsheets.values.get({ spreadsheetId: id, range: 'Transactions!A1:M1' }).catch(() => ({ data: { values: [] } }));
+  if (!meta.data.values?.length) {
+    await api.spreadsheets.values.update({ spreadsheetId: id, range: 'Transactions!A1:M1', valueInputOption: 'RAW', requestBody: { values: [headers] } });
+  }
+  const existing = await api.spreadsheets.values.get({ spreadsheetId: id, range: 'Transactions!A2:M' }).catch(() => ({ data: { values: [] } }));
+  const rows = (records || []).map(r => [
+    String(fpsId), String(month), String(year),
+    String(r.existing_rc_number ?? ''), String(r.txn_id ?? ''),
+    String(r.trans_status ?? ''), String(r.scheme_short_name ?? ''),
+    String(r.port_check ?? ''), String(r.login_time ?? ''),
+    String(r.amount ?? ''),
+    JSON.stringify(r.commodities ?? []),
+    'SMARTPDS_DETAILED_TRANS', new Date().toISOString()
+  ]);
+  const keyOf = r => [r[0], r[1], r[2], r[3], r[4]].join('|');
+  const lookup = new Map();
+  (existing.data.values || []).forEach((r, i) => lookup.set(keyOf(r), i + 2));
+  const updates = [], appends = [];
+  for (const row of rows) {
+    const n = lookup.get(keyOf(row));
+    if (n) updates.push({ range: `Transactions!A${n}:M${n}`, values: [row] });
+    else appends.push(row);
+  }
+  if (updates.length) await api.spreadsheets.values.batchUpdate({ spreadsheetId: id, requestBody: { valueInputOption: 'RAW', data: updates } });
+  if (appends.length) await api.spreadsheets.values.append({ spreadsheetId: id, range: 'Transactions!A:M', valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS', requestBody: { values: appends } });
+  return rows.length;
+}
