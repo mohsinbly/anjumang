@@ -25,7 +25,8 @@ export default async function handler(req,res){
   if(!response.ok||String(data.rep_code)!=='200'||!Array.isArray(data.data))return json(res,502,{ok:false,error:data.rep_message||'SmartPDS Key Register request असफल हुई।',httpStatus:response.status,repCode:data.rep_code||null});
   const records=data.data.map(r=>({rc_id:r.rc_id,units:r.units,family_head:r.family_head,scheme_name_en:r.scheme_name_en,'Wheat-12':r['Wheat-12'],'FRice-12':r['FRice-12'],'Sugar-12':r['Sugar-12']}));
   const saved=await saveKeyRegister({fpsId,month,year,heading:data.heading||'',records});
-  const safeRows=records.map((r,i)=>({sl:i+1,name:r.family_head==='NA'?'':r.family_head||'',fatherHusband:'',maskedRc:String(r.rc_id||'').replace(/^(.{2}).*(.{2})$/,'$1••••••$2'),scheme:r.scheme_name_en||'',units:r.units??''}));
+  // RC mask हटाया गया — अब full RC number भेजा जाता है।
+  const safeRows=records.map((r,i)=>({sl:i+1,name:r.family_head==='NA'?'':r.family_head||'',fatherHusband:'',maskedRc:String(r.rc_id||''),scheme:r.scheme_name_en||'',units:r.units??''}));
   return json(res,200,{ok:true,source:'SMARTPDS_KEY_REGISTER',fpsId,month:Number(month),year:Number(year),header:data.heading||'',keyRegisterCount:records.length,nonTxnCount:null,portedCount:null,mismatchCount:null,totalBatches:1,rows:safeRows,savedToSheets:saved===records.length,saveWarning:saved===records.length?null:'कुछ रिकॉर्ड सेव नहीं हुए।'});
  }catch(e){return json(res,502,{ok:false,error:e.name==='AbortError'?'SmartPDS request timeout हुई।':e.message||'Key Register fetch असफल हुई।'});}
 }
