@@ -1,4 +1,3 @@
-
 const $ = s => document.querySelector(s);
 
 let report = null;
@@ -327,7 +326,7 @@ $('#csvBtn').addEventListener('click', async () => {
     'नाम',
     'पिता / पति',
     'माता',
-    'Masked राशन कार्ड',
+    'राशन कार्ड नंबर',
     'योजना',
     'यूनिट'
   ];
@@ -428,7 +427,7 @@ th {
 <th>नाम</th>
 <th>पिता / पति</th>
 <th>माता</th>
-<th>Masked RC</th>
+<th>राशन कार्ड नंबर</th>
 <th>योजना</th>
 <th>यूनिट</th>
 </tr>
