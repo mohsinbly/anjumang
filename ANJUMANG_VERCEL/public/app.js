@@ -1,3 +1,4 @@
+
 const $ = s => document.querySelector(s);
 
 let report = null;
@@ -83,7 +84,7 @@ async function loadFps() {
 async function checkSession() {
   try {
     const d = await api('/api/session/me', { headers: {} });
-    showSession(true, d.username || 'Admin');
+    showSession(true, d.username || d.operatorFpsId);
     await loadFps();
   } catch {
     showSession(false);
@@ -114,7 +115,7 @@ $('#loginForm').addEventListener('submit', async e => {
     // FIX: e.currentTarget.reset() की जगह form.reset()
     form.reset();
 
-    showSession(true, d.username || 'Admin');
+    showSession(true, d.username || d.operatorFpsId);
     await loadFps();
 
     toast('Admin Authentication सफल।');
@@ -176,9 +177,9 @@ $('#generateForm').addEventListener('submit', async e => {
   $('#results').classList.add('hidden');
 
   progress(
-    'SmartPDS Key Register से डेटा प्राप्त हो रहा है',
-    12,
-    'ANJUMANG Admin session और SmartPDS request जाँची जा रही है।'
+    'Google Sheets से Key_Register पढ़ा जा रहा है',
+    35,
+    'चुने गए FPS, महीने और वर्ष के रिकॉर्ड पढ़े जा रहे हैं।'
   );
 
   try {
@@ -203,7 +204,7 @@ $('#generateForm').addEventListener('submit', async e => {
 
     toast(
       d.savedToSheets
-        ? 'रिपोर्ट तैयार और Google Sheets में सेव हुई।'
+        ? 'Google Sheets से रिपोर्ट सफलतापूर्वक पढ़ी गई।'
         : `रिपोर्ट तैयार। Sheets save स्थिति: ${d.saveWarning || 'सेव नहीं हुई'}`
     );
 
@@ -236,16 +237,17 @@ function renderReport() {
   const d = report;
 
   $('#stats').innerHTML = [
-    ['कुल Key Register', d.keyRegisterCount],
-    ['Non-Transaction', 'अगला चरण'],
-    ['Portability', 'अगला चरण'],
-    ['Mismatch', 'अगला चरण']
+    ['Key Register रिकॉर्ड', d.keyRegisterCount],
+    ['पूरा RC नंबर', d.rows.length],
+    ['मिलान स्थिति', 'लंबित'],
+    ['डेटा स्रोत', 'Google Sheets']
   ].map(([k, v]) =>
     `<div class="stat"><b>${typeof v === 'number' ? v.toLocaleString('en-IN') : esc(v)}</b><span>${k}</span></div>`
   ).join('');
 
   $('#reportMeta').textContent =
-    `FPS ${d.fpsId} · ${d.month}/${d.year} · ${d.rows.length} रिकॉर्ड · ${d.totalBatches} batch`;
+    `FPS ${d.fpsId} · ${d.month}/${d.year} · ${d.rows.length} रिकॉर्ड`;
+  if (d.notice) $('#reportMeta').textContent += ' · ' + d.notice;
 
   $('#rows').innerHTML = d.rows.map((r, i) =>
     `<tr>
@@ -253,7 +255,7 @@ function renderReport() {
       <td>${esc(r.sl)}</td>
       <td>${esc(r.name)}</td>
       <td>${esc(r.fatherHusband)}</td>
-      <td>${esc(r.maskedRc)}</td>
+      <td>${esc(r.fullRc)}</td>
       <td>${esc(r.scheme)}</td>
       <td>${esc(r.units)}</td>
     </tr>`
@@ -326,7 +328,7 @@ $('#csvBtn').addEventListener('click', async () => {
     'नाम',
     'पिता / पति',
     'माता',
-    'राशन कार्ड नंबर',
+    'पूरा राशन कार्ड नंबर',
     'योजना',
     'यूनिट'
   ];
@@ -338,7 +340,7 @@ $('#csvBtn').addEventListener('click', async () => {
       r.name,
       r.fatherHusband,
       r.motherName,
-      r.maskedRc,
+      r.fullRc,
       r.scheme,
       r.units
     ])
@@ -348,7 +350,7 @@ $('#csvBtn').addEventListener('click', async () => {
     new Blob(['\ufeff' + lines.join('\r\n')], {
       type: 'text/csv;charset=utf-8'
     }),
-    `ANJUMANG_KeyRegister_${report.fpsId}_${report.month}-${report.year}.csv`
+    `ANJUMANG_${report.fpsId}_${report.month}-${report.year}.csv`
   );
 
   await logAction('DOWNLOADED', rows.length);
@@ -417,7 +419,7 @@ th {
 </style>
 </head>
 <body>
-<h2>ANJUMANG — Key Register Customer List</h2>
+<h2>ANJUMANG — Key Register Report</h2>
 <p>${esc(report.header)}</p>
 <p>FPS: ${esc(report.fpsId)} | Month: ${report.month}/${report.year} | Selected: ${rows.length}</p>
 <table>
@@ -427,7 +429,7 @@ th {
 <th>नाम</th>
 <th>पिता / पति</th>
 <th>माता</th>
-<th>राशन कार्ड नंबर</th>
+<th>पूरा राशन कार्ड नंबर</th>
 <th>योजना</th>
 <th>यूनिट</th>
 </tr>
@@ -439,7 +441,7 @@ ${rows.map((r, i) =>
     <td>${esc(r.name)}</td>
     <td>${esc(r.fatherHusband)}</td>
     <td>${esc(r.motherName)}</td>
-    <td>${esc(r.maskedRc)}</td>
+    <td>${esc(r.fullRc)}</td>
     <td>${esc(r.scheme)}</td>
     <td>${esc(r.units)}</td>
   </tr>`

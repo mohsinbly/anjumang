@@ -1,34 +1,16 @@
-# ANJUMANG — Vercel Manual Operator System v3.0
+# ANJUMANG — Independent Key Register Report Desk
 
-यह नया standalone operator portal है। दुकानदारों का login नहीं है। केवल Admin/Operator अपने अधिकृत ANIMADHU SEWA FPS account से authenticate करेगा। इसके बाद target FPS, month और year चुनकर Non-Transaction report निकालेगा और स्वयं PDF/CSV डाउनलोड करके भेजेगा।
+यह संस्करण ANJUMANG के अपने backend और Google Sheets से चलता है। इसमें ANIMADHU SEWA login/API का कोई runtime connection नहीं है। मौजूदा Generate Report बटन FPS, Month और Year के आधार पर `Key_Register` tab से डेटा पढ़ता है। Dashboard, CSV और Print/PDF में पूरा राशन कार्ड नंबर दिखता है।
 
-## तय Architecture
-- Vercel: Frontend + serverless backend + authenticated upstream proxy
-- Google Sheets: Ration_Cards और Manual_Service_Log database
-- Upstream: `https://animadhusewa.in`
-- Wallet / Pass / Fee / Payment / Usage Limit: शामिल नहीं
-- Automatic WhatsApp/SMS: शामिल नहीं
+## जरूरी Environment Variables
+- `SPREADSHEET_ID` — Google Spreadsheet ID
+- `GOOGLE_SERVICE_ACCOUNT_EMAIL` — service account email
+- `GOOGLE_PRIVATE_KEY` — service account private key (Vercel में multiline key को `\n` के साथ रखें)
+- `ADMIN_USERNAME` — ANJUMANG admin username
+- `ADMIN_PASSWORD` — मजबूत admin password
+- `SESSION_SECRET` — 32-byte base64 secret
 
-## ZIP में क्या है
-- `public/`: Hindi Admin UI, customer selection, CSV export, print-to-PDF
-- `api/session/`: secure login, session check, logout
-- `api/fps/check.js`: target FPS status check
-- `api/reports/generate.js`: live Non-Transaction API + automatic batch continuation + final validation + Sheets save
-- `api/reports/log.js`: Manual Send activity log
-- `lib/session.js`: AES-256-GCM encrypted HttpOnly session cookie
-- `lib/upstream.js`: server-side ANIMADHU API client
-- `lib/sheets.js`: Google Sheets read/append/upsert helpers
-- `docs/API_CONTRACT_NOTES_HI.md`: user-provided captures से निकले API contract notes
+Google Spreadsheet को service account email के साथ Editor access दें। Sheet tabs/headers: `FPS_Master` में FPS_Master headers, `Key_Register` में `FPS_ID, Month, Year, RC_ID, Units, Family_Head, Scheme, Wheat, FRice, Sugar, Source, Updated_At`; `Manual_Service_Log` लॉग के लिए उपयोग होगा।
 
-## महत्वपूर्ण सीमा
-इस package में upstream login endpoint और Non-Transaction endpoint का integration source capture पर आधारित है, लेकिन आपके ANIMADHU account के साथ live end-to-end test इस environment से नहीं किया गया। इसलिए इसे deploy करने के बाद पहले एक test FPS/month पर जाँचना अनिवार्य है। Session refresh endpoint capture में प्रमाणित नहीं है; session expire होने पर Admin को दोबारा login करना होगा।
-
-
-## Key Register — Full RC Dashboard Fix
-
-Dashboard में अब `Key Register (Full RC) देखें` बटन उपलब्ध है।
-यह `Key_Register` शीट से FPS_ID, Month और Year के आधार पर रिकॉर्ड पढ़ता है और `RC_ID` को पूरा दिखाता है।
-CSV और Print में भी Key Register मोड में पूरा RC नंबर जाता है।
-पुरानी Non-Transaction रिपोर्ट का Masked RC व्यवहार अलग रखा गया है; Masked RC से Full RC का अनुमान नहीं लगाया जाता।
-
-आवश्यक `Key_Register` headers: `FPS_ID`, `Month`, `Year`, `RC_ID`, `Units`, `Family_Head`, `Scheme`, `Wheat`, `FRice`, `Sugar`.
+## जरूरी सीमा
+`Key_Register` में राशन कार्ड/यूनिट/स्कीम डेटा है। `Transactions` sheet में transaction data उपलब्ध न होने पर केवल Key_Register से किसी कार्ड को Non-Transaction घोषित नहीं किया जा सकता। इसलिए यह रिपोर्ट Key Register list के रूप में दिखती है; गलत Non-Transaction दावा नहीं करती।
