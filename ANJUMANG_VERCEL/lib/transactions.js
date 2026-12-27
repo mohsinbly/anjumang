@@ -37,7 +37,7 @@ export async function fetchTransactions({ fpsId, month, year, distCode, afsoCode
   return { header: data.header || '', status: data.status ?? response.status, records: data.data };
 }
 
-// SRC_Trans_Int — एक RC की पूरी जानकारी (सदस्य, मोबाइल, transaction, port fps, तारीख, status)
+// SRC_Trans_Int — एक RC की पूरी जानकारी
 export async function checkRcTransaction({ rcNo, month, year }) {
   const headers = {
     'Accept': 'application/json, text/plain, */*',
@@ -68,14 +68,12 @@ export async function checkRcTransaction({ rcNo, month, year }) {
   const members = Array.isArray(parsed.beneficaryMemberList) ? parsed.beneficaryMemberList : [];
   const transList = Array.isArray(parsed.benficaryTransList) ? parsed.benficaryTransList : [];
 
-  // मुखिया/पहला सदस्य — नाम व मोबाइल
   const headMember = members[0] || {};
   const memberName = headMember.member_name_en || '';
   const mobile = headMember.mob_no || '';
   const schemeShort = headMember.scheme_short_name || '';
-  const rcFpsId = headMember.fps_id || ''; // यह कार्ड की अपनी दुकान (आपकी) है
+  const rcFpsId = headMember.fps_id || '';
 
-  // सभी transaction entries — port_fpsid, तारीख, status, member
   const transactions = transList.map(t => ({
     portFpsId: String(t.port_fpsid || '').trim(),
     availedMember: t.availed_member_name || '',
