@@ -1,8 +1,13 @@
 // lib/transactions.js
 // SmartPDS Transaction API — capture आधारित integration
-// Assumptions: trans_status === "F" valid; date = month end; Deleted RC उपलब्ध नहीं
+// 1) DetailedTrans/Rc — fpsId के सभी transactions (F/M/I सभी valid)
+// 2) SRC_Trans_Int — हर RC की transaction जाँच (parallel में)
 
-const ENDPOINT = 'https://smartpds.up.gov.in/Epos_Spring/api/DetailedTrans/Rc';
+const DETAILED_ENDPOINT = 'https://smartpds.up.gov.in/Epos_Spring/api/DetailedTrans/Rc';
+const SRC_TRANS_ENDPOINT = 'https://smartpds.up.gov.in/Epos_Spring/sdms/SRC_Trans_Int';
+
+// trans_status के valid मान — F=Fingerprint, M=OTP, I=Iris, आदि
+const VALID_TRANS_STATUS = new Set(['F', 'M', 'I', 'OTP', 'IRIS', 'BIO', 'FP', 'FINGER', 'FINGERPRINT', 'MOBILE']);
 
 function monthEndDate(month, year) {
   const m = Number(month), y = Number(year);
@@ -10,6 +15,9 @@ function monthEndDate(month, year) {
   return `${y}-${String(m).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
 }
 
+function isoTimestamp() { return new Date().toISOString(); }
+
+// ---------- 1) DetailedTrans/Rc — fpsId के सभी transactions ----------
 export async function fetchTransactions({ fpsId, month, year, distCode, afsoCode }) {
   const date = monthEndDate(month, year);
   const headers = {
@@ -24,7 +32,7 @@ export async function fetchTransactions({ fpsId, month, year, distCode, afsoCode
   const timer = setTimeout(() => ctrl.abort(), 45000);
   let response, text, data;
   try {
-    response = await fetch(ENDPOINT, {
+    response = await fetch(DETAILED_ENDPOINT, {
       method: 'POST',
       headers,
       body: JSON.stringify({ date, distCode: String(distCode), afsoCode: String(afsoCode), fpsId: String(fpsId) }),
@@ -35,9 +43,7 @@ export async function fetchTransactions({ fpsId, month, year, distCode, afsoCode
     clearTimeout(timer);
   }
 
-  try {
-    data = JSON.parse(text);
-  } catch {
+  try { data = JSON.parse(text); } catch {
     throw new Error('SmartPDS Transaction API ने JSON response नहीं दिया।');
   }
 
@@ -52,11 +58,70 @@ export async function fetchTransactions({ fpsId, month, year, distCode, afsoCode
   };
 }
 
+// ---------- 2) SRC_Trans_Int — एक RC की transaction जाँच ----------
+export async function checkRcTransaction({ rcNo, month, year }) {
+  const headers = {
+    'Accept': 'application/json, text/plain, */*',
+    'Content-Type': 'application/json',
+    'Origin': 'https://smartpds.up.gov.in',
+    'Referer': 'https://smartpds.up.gov.in/src_trans_int'
+  };
+  if (process.env.SMARTPDS_COOKIE) headers.Cookie = process.env.SMARTPDS_COOKIE;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  let response, text, parsed;
+  try {
+    response = await fetch(SRC_TRANS_ENDPOINT, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        month: String(month),
+        year: String(year),
+        src_no: String(rcNo),
+        captcha: '000000',
+        salt: '00000000-0000-0000-0000-000000000000'
+      }),
+      signal: ctrl.signal
+    });
+    text = await response.text();
+  } finally {
+    clearTimeout(timer);
+  }
+
+  try { parsed = JSON.parse(text); } catch {
+    throw new Error('SRC_Trans_Int ने JSON response नहीं दिया (session/cookie जाँचें)');
+  }
+
+  if (String(parsed.respcode) !== '200') {
+    throw new Error(parsed.respmsg || `SRC_Trans_Int असफल (respcode ${parsed.respcode})`);
+  }
+
+  const transList = Array.isArray(parsed.benficaryTransList) ? parsed.benficaryTransList : [];
+  const hasTxn = transList.length > 0;
+  const portFpsIds = [...new Set(transList.map(t => String(t.port_fpsid || '').trim()).filter(Boolean))];
+  const transStatuses = [...new Set(transList.map(t => String(t.trans_status || '').trim()).filter(Boolean))];
+
+  return {
+    hasTransaction: hasTxn,
+    portFpsIds,
+    transCount: transList.length,
+    transStatuses,
+    transList
+  };
+}
+
+// ---------- 3) Categorization ----------
 export function categorizeTransactions(records, keyRegisterRcs) {
   const keySet = new Set((keyRegisterRcs || []).map(r => String(r).trim()));
 
-  // Assumption #1: केवल trans_status === "F" को valid माना गया
-  const valid = (records || []).filter(r => String(r.trans_status || '').toUpperCase() === 'F');
+  // सभी valid trans_status (F/M/I आदि) गिनें; खाली/FAILED छोड़ें
+  const valid = (records || []).filter(r => {
+    const s = String(r.trans_status || '').trim().toUpperCase();
+    if (!s) return false;
+    if (s === 'FAILED' || s === 'FAIL' || s === 'ERROR' || s === 'NA') return false;
+    return VALID_TRANS_STATUS.has(s) || s.length <= 4; // सुरक्षित: छोटे status codes भी मानें
+  });
 
   const ownShop = new Set();
   const portability = new Set();
@@ -82,4 +147,27 @@ export function categorizeTransactions(records, keyRegisterRcs) {
     totalTxnRecords: valid.length,
     totalUniqueTxnRcs: allTxnRcs.size
   };
+}
+
+// ---------- 4) Parallel batch check (concurrency limit) ----------
+export async function checkRcTransactionsParallel({ rcNos, month, year, concurrency = 5 }) {
+  const results = [];
+  let idx = 0;
+
+  async function worker() {
+    while (idx < rcNos.length) {
+      const myIdx = idx++;
+      const rc = rcNos[myIdx];
+      try {
+        const r = await checkRcTransaction({ rcNo: rc, month, year });
+        results[myIdx] = { rc, ok: true, ...r };
+      } catch (e) {
+        results[myIdx] = { rc, ok: false, error: e.message };
+      }
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(concurrency, rcNos.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
 }
