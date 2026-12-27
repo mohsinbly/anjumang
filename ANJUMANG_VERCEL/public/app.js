@@ -109,12 +109,12 @@ $('#generateForm').addEventListener('submit', async e => {
   busy = true;
   const b = $('#generateBtn'); b.disabled = true; b.textContent = 'Processing…';
   $('#results').classList.add('hidden');
-  progress('SmartPDS Key Register + Transaction से डेटा प्राप्त हो रहा है', 12, 'ANJUMANG Admin session और SmartPDS requests जाँची जा रही हैं।');
+  progress('SmartPDS Key Register + Transaction + SRC_Trans_Int जाँच चल रही है', 10, 'कृपया प्रतीक्षा करें — 52 कार्ड्स की जाँच parallel में होगी।');
   try {
     const d = await api('/api/reports/generate', { method: 'POST', body: JSON.stringify({ fpsId, month, year }) });
     report = d;
     selected = new Set(d.rows.map((_, i) => i));
-    progress('Final report तैयार', 100, `${d.rows.length} Key Register रिकॉर्ड और ${d.nonTxnRows?.length || 0} Non-Transaction कार्ड्स मिले।`);
+    progress('Final report तैयार', 100, `${d.rows.length} Key Register, ${d.nonTxnRows?.length || 0} Non-Transaction, ${d.portRows?.length || 0} Portability।`);
     renderReport();
     $('#results').classList.remove('hidden');
     await logAction('PREPARED');
@@ -157,15 +157,39 @@ function renderReport() {
   });
   syncSelectAll();
 
-  // नया: Non-Transaction टेबल भरें
+  // Non-Transaction टेबल (verified)
   const nonTxnRows = d.nonTxnRows || [];
-  $('#nonTxnMeta').textContent = `कुल ${nonTxnRows.length} Non-Transaction कार्ड्स`;
+  $('#nonTxnMeta').textContent = `कुल ${nonTxnRows.length} Non-Transaction कार्ड्स (SRC_Trans_Int से verify)`;
   $('#nonTxnRows').innerHTML = nonTxnRows.length
     ? nonTxnRows.map(r => `<tr>
         <td>${esc(r.sl)}</td><td>${esc(r.name)}</td><td>${esc(r.fatherHusband)}</td>
         <td>${esc(r.maskedRc)}</td><td>${esc(r.scheme)}</td><td>${esc(r.units)}</td>
+        <td>${r.verifyError ? '<span style="color:#b00">Verify Error</span>' : '—'}</td>
       </tr>`).join('')
-    : `<tr><td colspan="6" style="text-align:center;color:#718196;padding:20px;">कोई Non-Transaction कार्ड्स नहीं मिले।</td></tr>`;
+    : `<tr><td colspan="7" style="text-align:center;color:#718196;padding:20px;">कोई Non-Transaction कार्ड्स नहीं मिले।</td></tr>`;
+
+  // दूसरी दुकान से Transaction (52 में से निकले)
+  const fromOther = d.portabilityFromOtherShops || [];
+  $('#fromOtherMeta').textContent = `कुल ${fromOther.length} कार्ड्स जो 52 में से दूसरी दुकान से transaction हुए`;
+  $('#fromOtherRows').innerHTML = fromOther.length
+    ? fromOther.map(r => `<tr>
+        <td>${esc(r.sl)}</td><td>${esc(r.name)}</td><td>${esc(r.fatherHusband)}</td>
+        <td>${esc(r.maskedRc)}</td><td>${esc(r.scheme)}</td><td>${esc(r.units)}</td>
+        <td>${esc((r.portFpsIds || []).join(', '))}</td>
+        <td>${esc((r.transStatuses || []).join(', '))}</td>
+      </tr>`).join('')
+    : `<tr><td colspan="8" style="text-align:center;color:#718196;padding:20px;">कोई नहीं — 52 कार्ड्स सच में Non-Transaction हैं।</td></tr>`;
+
+  // Portability (DetailedTrans से)
+  const portRows = d.portRows || [];
+  $('#portMeta').textContent = `कुल ${portRows.length} Portability कार्ड्स (आपकी दुकान के Key Register से)`;
+  $('#portRows').innerHTML = portRows.length
+    ? portRows.map(r => `<tr>
+        <td>${esc(r.sl)}</td><td>${esc(r.name)}</td><td>${esc(r.fatherHusband)}</td>
+        <td>${esc(r.maskedRc)}</td><td>${esc(r.scheme)}</td><td>${esc(r.units)}</td>
+        <td>${esc(r.portCheck || '—')}</td>
+      </tr>`).join('')
+    : `<tr><td colspan="7" style="text-align:center;color:#718196;padding:20px;">कोई Portability कार्ड्स नहीं मिले।</td></tr>`;
 }
 
 function esc(v) {
@@ -200,17 +224,37 @@ $('#csvBtn').addEventListener('click', async () => {
   toast('CSV डाउनलोड हो गई।');
 });
 
-// नया: Non-Transaction CSV डाउनलोड
 $('#nonTxnCsvBtn').addEventListener('click', async () => {
   const rows = report.nonTxnRows || [];
   if (!rows.length) return toast('कोई Non-Transaction कार्ड्स नहीं हैं।');
-  const header = ['क्रम','नाम','पिता / पति','माता','राशन कार्ड नंबर','योजना','यूनिट'];
-  const lines = [header, ...rows.map((r, i) => [r.sl || i + 1, r.name, r.fatherHusband, r.motherName, r.maskedRc, r.scheme, r.units])]
-    .map(a => a.map(csvCell).join(','));
+  const header = ['क्रम','नाम','पिता / पति','माता','राशन कार्ड नंबर','योजना','यूनिट','Verify Error'];
+  const lines = [header, ...rows.map((r, i) => [r.sl || i + 1, r.name, r.fatherHusband, r.motherName, r.maskedRc, r.scheme, r.units, r.verifyError || ''])].map(a => a.map(csvCell).join(','));
   download(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
     `ANJUMANG_NonTxn_${report.fpsId}_${report.month}-${report.year}.csv`);
   await logAction('DOWNLOADED', rows.length);
   toast('Non-Transaction CSV डाउनलोड हो गई।');
+});
+
+$('#fromOtherCsvBtn').addEventListener('click', async () => {
+  const rows = report.portabilityFromOtherShops || [];
+  if (!rows.length) return toast('कोई नहीं।');
+  const header = ['क्रम','नाम','पिता / पति','माता','राशन कार्ड नंबर','योजना','यूनिट','Port FPS IDs','Statuses'];
+  const lines = [header, ...rows.map((r, i) => [r.sl || i + 1, r.name, r.fatherHusband, r.motherName, r.maskedRc, r.scheme, r.units, (r.portFpsIds || []).join(';'), (r.transStatuses || []).join(';')])].map(a => a.map(csvCell).join(','));
+  download(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
+    `ANJUMANG_FromOther_${report.fpsId}_${report.month}-${report.year}.csv`);
+  await logAction('DOWNLOADED', rows.length);
+  toast('दूसरी दुकान से Transaction CSV डाउनलोड हो गई।');
+});
+
+$('#portCsvBtn').addEventListener('click', async () => {
+  const rows = report.portRows || [];
+  if (!rows.length) return toast('कोई Portability कार्ड्स नहीं हैं।');
+  const header = ['क्रम','नाम','पिता / पति','माता','राशन कार्ड नंबर','योजना','यूनिट','Port Check'];
+  const lines = [header, ...rows.map((r, i) => [r.sl || i + 1, r.name, r.fatherHusband, r.motherName, r.maskedRc, r.scheme, r.units, r.portCheck || ''])].map(a => a.map(csvCell).join(','));
+  download(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
+    `ANJUMANG_Portability_${report.fpsId}_${report.month}-${report.year}.csv`);
+  await logAction('DOWNLOADED', rows.length);
+  toast('Portability CSV डाउनलोड हो गई।');
 });
 
 function download(blob, name) {
@@ -220,7 +264,6 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(u), 2000);
 }
 
-// सामान्य PDF/Print (Key Register)
 $('#pdfBtn').addEventListener('click', async () => {
   const rows = chosen();
   if (!rows.length) return toast('कम से कम एक ग्राहक चुनें।');
@@ -228,7 +271,6 @@ $('#pdfBtn').addEventListener('click', async () => {
   await logAction('DOWNLOADED', rows.length);
 });
 
-// नया: Non-Transaction PDF/Print
 $('#nonTxnPdfBtn').addEventListener('click', async () => {
   const rows = report.nonTxnRows || [];
   if (!rows.length) return toast('कोई Non-Transaction कार्ड्स नहीं हैं।');
@@ -236,9 +278,25 @@ $('#nonTxnPdfBtn').addEventListener('click', async () => {
   await logAction('DOWNLOADED', rows.length);
 });
 
-function openPrintWindow(title, rows) {
+$('#fromOtherPdfBtn').addEventListener('click', async () => {
+  const rows = report.portabilityFromOtherShops || [];
+  if (!rows.length) return toast('कोई नहीं।');
+  openPrintWindow('ANJUMANG — दूसरी दुकान से Transaction (Portability)', rows);
+  await logAction('DOWNLOADED', rows.length);
+});
+
+$('#portPdfBtn').addEventListener('click', async () => {
+  const rows = report.portRows || [];
+  if (!rows.length) return toast('कोई Portability कार्ड्स नहीं हैं।');
+  openPrintWindow('ANJUMANG — Portability Customer List', rows, true);
+  await logAction('DOWNLOADED', rows.length);
+});
+
+function openPrintWindow(title, rows, showPort = false) {
   const w = window.open('', '_blank');
   if (!w) return toast('Popup allow करें।');
+  const extraHead = showPort ? '<th>Port Check</th>' : '';
+  const extraCell = r => showPort ? `<td>${esc(r.portCheck || '')}</td>` : '';
   const html = `<!doctype html><html lang="hi"><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>
 body { font-family: Arial, 'Noto Sans Devanagari', sans-serif; padding: 24px; color: #111; }
@@ -251,10 +309,10 @@ th { background: #eee; }
 <h2>${esc(title)}</h2>
 <p>${esc(report.header)}</p>
 <p>FPS: ${esc(report.fpsId)} | Month: ${report.month}/${report.year} | Selected: ${rows.length}</p>
-<table><thead><tr><th>क्रम</th><th>नाम</th><th>पिता / पति</th><th>माता</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th></tr></thead>
+<table><thead><tr><th>क्रम</th><th>नाम</th><th>पिता / पति</th><th>माता</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th>${extraHead}</tr></thead>
 <tbody>${rows.map((r, i) => `<tr>
   <td>${esc(r.sl || i + 1)}</td><td>${esc(r.name)}</td><td>${esc(r.fatherHusband)}</td><td>${esc(r.motherName)}</td>
-  <td>${esc(r.maskedRc)}</td><td>${esc(r.scheme)}</td><td>${esc(r.units)}</td>
+  <td>${esc(r.maskedRc)}</td><td>${esc(r.scheme)}</td><td>${esc(r.units)}</td>${extraCell(r)}
 </tr>`).join('')}</tbody></table>
 <script>window.onload = () => window.print()<\/script>
 </body></html>`;
