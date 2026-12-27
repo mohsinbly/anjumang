@@ -99,4 +99,31 @@ $('#portPdfBtn').addEventListener('click',async()=>{const rows=report.portRows||
 
 function openPrintWindow(title,rows,showPort=false){
   const w=window.open('','_blank');if(!w)return toast('Popup allow करें।');
-  const extraHead=showPort?'<th>Port Check</th>':'';const extraCell=r=>showPort?`<td>${
+  const extraHead=showPort?'<th>Port Check</th>':'';const extraCell=r=>showPort?`<td>${esc(r.portCheck||'')}</td>`:'';
+  const html=`<!doctype html><html lang="hi"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Arial,'Noto Sans Devanagari',sans-serif;padding:24px;color:#111}h2,p{text-align:center;margin:5px}table{border-collapse:collapse;width:100%;margin-top:20px;font-size:12px}th,td{border:1px solid #555;padding:7px;text-align:left}th{background:#eee}@page{size:A4 landscape;margin:12mm}</style></head><body><h2>${esc(title)}</h2><p>${esc(report.header)}</p><p>FPS: ${esc(report.fpsId)} | Month: ${report.month}/${report.year} | Selected: ${rows.length}</p><table><thead><tr><th>क्रम</th><th>नाम</th><th>पिता / पति</th><th>माता</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th>${extraHead}</tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${esc(r.sl||i+1)}</td><td>${esc(r.name)}</td><td>${esc(r.fatherHusband)}</td><td>${esc(r.motherName)}</td><td>${esc(r.maskedRc)}</td><td>${esc(r.scheme)}</td><td>${esc(r.units)}</td>${extraCell(r)}</tr>`).join('')}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`;
+  w.document.write(html);w.document.close();
+}
+
+function openPrintWindowNonTxn(rows){
+  const w=window.open('','_blank');if(!w)return toast('Popup allow करें।');
+  const html=`<!doctype html><html lang="hi"><head><meta charset="utf-8"><title>ANJUMANG Non-Transaction</title><style>body{font-family:Arial,'Noto Sans Devanagari',sans-serif;padding:24px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #555;padding:6px}th{background:#eee}@page{size:A4 landscape;margin:12mm}</style></head><body><h2>ANJUMANG — Non-Transaction कार्ड्स</h2><p>FPS: ${esc(report.fpsId)} | ${report.month}/${report.year} | ${rows.length} कार्ड</p><table><thead><tr><th>क्रम</th><th>नाम</th><th>मोबाइल</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th><th>Verify</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${esc(r.sl||i+1)}</td><td>${esc(r.name)}</td><td>${esc(r.mobile||'')}</td><td>${esc(r.rcId||r.maskedRc)}</td><td>${esc(r.scheme)}</td><td>${esc(r.units)}</td><td>${esc(r.verifyError||'—')}</td></tr>`).join('')}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`;
+  w.document.write(html);w.document.close();
+}
+
+function openPrintWindowFromOther(rows){
+  const w=window.open('','_blank');if(!w)return toast('Popup allow करें।');
+  const html=`<!doctype html><html lang="hi"><head><meta charset="utf-8"><title>ANJUMANG — दूसरी दुकान से Transaction</title><style>body{font-family:Arial,'Noto Sans Devanagari',sans-serif;padding:24px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #555;padding:6px}th{background:#eee}@page{size:A4 landscape;margin:12mm}</style></head><body><h2>ANJUMANG — दूसरी दुकान से Transaction (Portability)</h2><p>FPS: ${esc(report.fpsId)} | ${report.month}/${report.year} | ${rows.length} entries</p><table><thead><tr><th>RC Number</th><th>Member Name</th><th>Mobile</th><th>Scheme Type</th><th>Port FPS ID</th><th>FPS ID</th><th>Transaction Date</th><th>Status</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.rcId)}</td><td>${esc(r.memberName)}</td><td>${esc(r.mobile||'')}</td><td>${esc(r.scheme)}</td><td>${esc(r.portFpsId)}</td><td>${esc(r.fpsId)}</td><td>${esc(r.transDate)}</td><td>${esc(r.status)}</td></tr>`).join('')}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`;
+  w.document.write(html);w.document.close();
+}
+
+function openPrintWindowPort(rows){
+  const w=window.open('','_blank');if(!w)return toast('Popup allow करें।');
+  const html=`<!doctype html><html lang="hi"><head><meta charset="utf-8"><title>ANJUMANG — Portability</title><style>body{font-family:Arial,'Noto Sans Devanagari',sans-serif;padding:24px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #555;padding:6px}th{background:#eee}@page{size:A4 landscape;margin:12mm}</style></head><body><h2>ANJUMANG — Portability कार्ड्स</h2><p>FPS: ${esc(report.fpsId)} | ${report.month}/${report.year} | ${rows.length} कार्ड</p><table><thead><tr><th>क्रम</th><th>नाम</th><th>पिता / पति</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th><th>Port Check</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><td>${esc(r.sl||i+1)}</td><td>${esc(r.name)}</td><td>${esc(r.fatherHusband)}</td><td>${esc(r.maskedRc)}</td><td>${esc(r.scheme)}</td><td>${esc(r.units)}</td><td>${esc(r.portCheck||'')}</td></tr>`).join('')}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`;
+  w.document.write(html);w.document.close();
+}
+
+$('#sentBtn').addEventListener('click',async()=>{const rows=chosen();if(!rows.length)return toast('कम से कम एक ग्राहक चुनें।');if(!confirm(`${rows.length} ग्राहक की रिपोर्ट आपने स्वयं भेज दी है?`))return;try{await logAction('SENT_MANUALLY',rows.length);$('#logStatus').textContent=`${new Date().toLocaleString('hi-IN')} — ${rows.length} ग्राहक: Manual Send दर्ज`;toast('Manual Send का रिकॉर्ड सेव हो गया।');}catch(e){toast(e.message);}});
+
+async function logAction(action,count=report?.rows?.length||0){if(!report)return;try{await api('/api/reports/log',{method:'POST',body:JSON.stringify({fpsId:report.fpsId,month:report.month,year:report.year,action,recordCount:count,note:''})});$('#logStatus').textContent=`${new Date().toLocaleString('hi-IN')} — ${action} — ${count} ग्राहक`;}catch(e){$('#logStatus').textContent='Log save नहीं हुआ: '+e.message;}}
+
+initFilters();checkSession();
