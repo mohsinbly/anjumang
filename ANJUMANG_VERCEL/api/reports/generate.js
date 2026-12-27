@@ -28,76 +28,98 @@ export default async function handler(req,res){
   const records=krData.data.map(r=>({rc_id:r.rc_id,units:r.units,family_head:r.family_head,scheme_name_en:r.scheme_name_en,'Wheat-12':r['Wheat-12'],'FRice-12':r['FRice-12'],'Sugar-12':r['Sugar-12']}));
   const saved=await saveKeyRegister({fpsId,month,year,heading:krData.heading||'',records});
 
-  // 2) DetailedTrans/Rc — fpsId के सभी transactions
+  // 2) DetailedTrans/Rc
   let txnData;
-  try{
-    txnData=await fetchTransactions({fpsId,month,year,distCode:fps.distCode,afsoCode:fps.afsoCode});
-  }catch(e){
-    return json(res,502,{ok:false,error:'Transaction API असफल: '+e.message+'. Non-Transaction report generate नहीं की गई।'});
-  }
+  try{ txnData=await fetchTransactions({fpsId,month,year,distCode:fps.distCode,afsoCode:fps.afsoCode}); }
+  catch(e){ return json(res,502,{ok:false,error:'Transaction API असफल: '+e.message+'. Non-Transaction report generate नहीं की गई।'}); }
   const savedTxn=await saveTransactions({fpsId,month,year,records:txnData.records});
 
-  // 3) Categorization (F/M/I सभी valid)
+  // 3) Categorization
   const keyRcs=records.map(r=>String(r.rc_id||'').trim());
   const cat=categorizeTransactions(txnData.records,keyRcs);
 
-  // 4) सभी रिकॉर्ड (Full RC)
   const safeRows=records.map((r,i)=>({sl:i+1,name:r.family_head==='NA'?'':r.family_head||'',fatherHusband:'',maskedRc:String(r.rc_id||''),scheme:r.scheme_name_en||'',units:r.units??''}));
 
-  // 5) Non-Transaction सेट
+  // 4) Non-Transaction सेट
   const nonTxnSet=new Set(cat.nonTxnRcs.map(rc=>String(rc).trim()));
   const nonTxnRecords=records.filter(r=>nonTxnSet.has(String(r.rc_id||'').trim()));
-
-  // 6) 52 Non-Transaction की दूसरी दुकान से जाँच (parallel)
   const nonTxnRcNos=nonTxnRecords.map(r=>String(r.rc_id||'').trim());
+
+  // 5) SRC_Trans_Int parallel check
   let checkResults=[];
   if(nonTxnRcNos.length>0){
     checkResults=await checkRcTransactionsParallel({rcNos:nonTxnRcNos,month,year,concurrency:5});
   }
 
-  // 7) Verified Non-Transaction और दूसरी दुकान से Transaction अलग करें
+  // 6) अलग करें — verified Non-Transaction vs दूसरी दुकान से transaction
   const verifiedNonTxn=[];
   const portabilityFromOtherShops=[];
   let verifyErrors=0;
-  for(const res of checkResults){
-    const rec=nonTxnRecords.find(r=>String(r.rc_id||'').trim()===res.rc);
+
+  for(const r of checkResults){
+    const rec=nonTxnRecords.find(x=>String(x.rc_id||'').trim()===r.rc);
     if(!rec)continue;
-    const base={
-      name:rec.family_head==='NA'?'':rec.family_head||'',
-      fatherHusband:'',
-      maskedRc:res.rc,
-      scheme:rec.scheme_name_en||'',
-      units:rec.units??''
-    };
-    if(!res.ok){
+    const baseName = r.memberName || (rec.family_head==='NA'?'':rec.family_head||'');
+    const baseScheme = r.schemeShort || rec.scheme_name_en || '';
+    if(!r.ok){
       verifyErrors++;
-      verifiedNonTxn.push({...base,sl:verifiedNonTxn.length+1,verifyError:res.error});
-    } else if(res.hasTransaction){
-      portabilityFromOtherShops.push({
-        ...base,
-        sl:portabilityFromOtherShops.length+1,
-        portFpsIds:res.portFpsIds,
-        transCount:res.transCount,
-        transStatuses:res.transStatuses
+      verifiedNonTxn.push({
+        sl: verifiedNonTxn.length+1,
+        rcId: r.rc,
+        name: baseName,
+        mobile: r.mobile || '',
+        scheme: baseScheme,
+        units: rec.units ?? '',
+        verifyError: r.error
       });
+    } else if(r.hasTransaction){
+      // हर transaction entry के लिए पंक्ति (Port FPS ID, तारीख, status)
+      for(const t of r.transactions){
+        portabilityFromOtherShops.push({
+          sl: portabilityFromOtherShops.length+1,
+          rcId: r.rc,
+          memberName: t.availedMember || baseName,
+          mobile: r.mobile || '',
+          scheme: baseScheme,
+          portFpsId: t.portFpsId || '',
+          fpsId: r.rcFpsId || fpsId,
+          transDate: t.availDate || '',
+          status: t.transStatus || ''
+        });
+      }
     } else {
-      verifiedNonTxn.push({...base,sl:verifiedNonTxn.length+1});
+      // सच में किसी भी दुकान से transaction नहीं
+      verifiedNonTxn.push({
+        sl: verifiedNonTxn.length+1,
+        rcId: r.rc,
+        name: baseName,
+        mobile: r.mobile || '',
+        scheme: baseScheme,
+        units: rec.units ?? ''
+      });
     }
   }
 
-  // 8) Portability (DetailedTrans से, आपकी दुकान के)
+  // 7) Portability (DetailedTrans से)
   const portSet=new Set(cat.portabilityRcs.map(rc=>String(rc).trim()));
   const portRows=records
     .filter(r=>portSet.has(String(r.rc_id||'').trim()))
-    .map((r,i)=>({
-      sl:i+1,
-      name:r.family_head==='NA'?'':r.family_head||'',
-      fatherHusband:'',
-      maskedRc:String(r.rc_id||''),
-      scheme:r.scheme_name_en||'',
-      units:r.units??'',
-      portCheck: txnData.records.find(t=>String(t.existing_rc_number||'').trim()===String(r.rc_id||'').trim())?.port_check || ''
-    }));
+    .map((r,i)=>{
+      const tx=txnData.records.find(t=>String(t.existing_rc_number||'').trim()===String(r.rc_id||'').trim());
+      return {
+        sl:i+1,
+        name:r.family_head==='NA'?'':r.family_head||'',
+        fatherHusband:'',
+        maskedRc:String(r.rc_id||''),
+        scheme:r.scheme_name_en||'',
+        units:r.units??'',
+        portCheck: tx?.port_check || ''
+      };
+    });
+
+  // ✅ सही counts: 52 में से जो दूसरी दुकान गए, वे Non-Transaction से घटें
+  const nonTxnVerifiedCount = verifiedNonTxn.length;
+  const fromOtherCount = portabilityFromOtherShops.length;
 
   return json(res,200,{
     ok:true,
@@ -106,8 +128,11 @@ export default async function handler(req,res){
     header:krData.heading||'',
     keyRegisterCount:records.length,
     ownShopCount:cat.ownShopCount,
-    portabilityCount:cat.portabilityCount + portabilityFromOtherShops.length,
-    nonTxnCount:verifiedNonTxn.length,
+    portabilityCount:cat.portabilityCount + fromOtherCount,
+    nonTxnCount:nonTxnVerifiedCount,           // ✅ verified count
+    initialNonTxnCount:cat.nonTxnCount,         // 52 (पहले वाला)
+    fromOtherCount,
+    verifyErrors,
     mismatchCount:null,
     deletedRcCount:null,
     totalTxnRecords:cat.totalTxnRecords,
@@ -119,7 +144,6 @@ export default async function handler(req,res){
     nonTxnRows:verifiedNonTxn,
     portRows,
     portabilityFromOtherShops,
-    verifyErrors,
     savedToSheets:saved===records.length,
     savedTransactions:savedTxn,
     saveWarning:saved===records.length?null:'कुछ Key Register रिकॉर्ड सेव नहीं हुए।',
