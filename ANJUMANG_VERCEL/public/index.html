@@ -1,7 +1,7 @@
 <!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10243a"><title>ANJUMANG — Manual Report Desk</title><link rel="stylesheet" href="/style.css"></head><body><div class="shell"><header><div class="brand"><div class="logo">A</div><div><h1>ANJUMANG</h1><p>Manual Report Desk</p></div></div><div class="userbox"><span id="sessionState" class="pill off">Login नहीं है</span><button id="logoutBtn" class="btn ghost hidden">Logout</button></div></header><main>
 <section id="loginPanel" class="panel login"><div class="eyebrow">ADMIN ACCESS</div><h2>Admin Authentication</h2><p class="muted">अपने ANJUMANG Admin username और password से login करें। दुकानदारों के लिए अलग login नहीं है।</p><form id="loginForm"><label>Admin Username<input name="username" autocomplete="username" required placeholder="ANJUMANG Admin username"></label><label>Password<input name="password" type="password" autocomplete="current-password" required placeholder="ANJUMANG Admin password"></label><button class="btn primary full">Secure Login</button></form><p class="hint">आपका password इस application में save नहीं किया जाता।</p></section>
 <section id="deskPanel" class="hidden"><div class="welcome"><div><div class="eyebrow">OPERATOR WORKSPACE</div><h2>रिपोर्ट तैयार करें</h2><p class="muted" id="operatorName">Authenticated operator</p></div><div class="live"><i></i> ANJUMANG Session</div></div>
-<div class="panel"><h3>1. FPS और Key Register अवधि चुनें</h3><form id="generateForm" class="filters"><label>FPS ID<select name="fpsId" id="fpsSelect" required><option value="">FPS Master से चुनें</option></select></label><label>महीना<select name="month" required></select></label><label>वर्ष<select name="year" required></select></label><button class="btn primary" id="generateBtn">Generate Report</button></form><div class="hint">FPS dropdown Google Sheets के FPS_Master से लोड होगा। Generate पर SmartPDS Key Register API call होगी। Partial batches अपने-आप चलेंगी। Final validation से पहले report save नहीं होगी।</div></div>
+<div class="panel"><h3>1. FPS और Key Register अवधि चुनें</h3><form id="generateForm" class="filters"><label>FPS ID<select name="fpsId" id="fpsSelect" required><option value="">FPS Master से चुनें</option></select></label><label>महीना<select name="month" required></select></label><label>वर्ष<select name="year" required></select></label><button class="btn primary" id="generateBtn">Generate Report</button></form><div class="hint">Generate पर SmartPDS Key Register + DetailedTrans/Rc + SRC_Trans_Int (52 कार्ड्स parallel) चलेंगे।</div></div>
 <div id="progress" class="panel hidden"><div class="progressHead"><b id="progressTitle">Live API चल रही है…</b><span id="progressPct">0%</span></div><div class="bar"><i id="progressBar"></i></div><p class="muted" id="progressText">कृपया tab बंद न करें।</p></div>
 
 <div id="results" class="hidden">
@@ -14,20 +14,42 @@
     </div>
     <div class="tableWrap"><table><thead><tr><th><input id="selectAll" type="checkbox" aria-label="सभी चुनें"></th><th>क्र.</th><th>नाम</th><th>पिता / पति</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th></tr></thead><tbody id="rows"></tbody></table></div>
     <div class="downloadRow"><button class="btn primary" id="csvBtn">Excel-compatible CSV डाउनलोड</button><button class="btn outline" id="pdfBtn">PDF / Print</button><button class="btn dark" id="sentBtn">Manual Send दर्ज करें</button></div>
-    <p class="hint">राशन कार्ड नंबर पूरा दिखाया जाता है। यह सिस्टम WhatsApp/SMS अपने-आप नहीं भेजता।</p>
   </div>
 
-  <!-- नया सेक्शन: केवल Non-Transaction कार्ड्स (52) -->
   <div class="panel" id="nonTxnPanel">
     <div class="resultHead">
-      <div><h3>3. Non-Transaction कार्ड्स</h3><p class="muted" id="nonTxnMeta">इस अवधि में जिन कार्ड्स का कोई Transaction नहीं हुआ।</p></div>
+      <div><h3>3. Non-Transaction कार्ड्स (Verified)</h3><p class="muted" id="nonTxnMeta"></p></div>
       <div class="actions">
         <button class="btn primary" id="nonTxnCsvBtn">CSV डाउनलोड</button>
         <button class="btn outline" id="nonTxnPdfBtn">PDF / Print</button>
       </div>
     </div>
-    <div class="tableWrap"><table><thead><tr><th>क्र.</th><th>नाम</th><th>पिता / पति</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th></tr></thead><tbody id="nonTxnRows"></tbody></table></div>
-    <p class="hint">यह सूची केवल उन कार्ड्स की है जिनका Key Register में होने के बावजूद इस महीने Transaction नहीं हुआ (trans_status = F के आधार पर)।</p>
+    <div class="tableWrap"><table><thead><tr><th>क्र.</th><th>नाम</th><th>पिता / पति</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th><th>Verify</th></tr></thead><tbody id="nonTxnRows"></tbody></table></div>
+    <p class="hint">ये वे कार्ड हैं जिनका SRC_Trans_Int से जाँच करने पर किसी भी दुकान से transaction नहीं मिला।</p>
+  </div>
+
+  <div class="panel" id="fromOtherPanel">
+    <div class="resultHead">
+      <div><h3>4. दूसरी दुकान से Transaction (52 में से निकले)</h3><p class="muted" id="fromOtherMeta"></p></div>
+      <div class="actions">
+        <button class="btn primary" id="fromOtherCsvBtn">CSV डाउनलोड</button>
+        <button class="btn outline" id="fromOtherPdfBtn">PDF / Print</button>
+      </div>
+    </div>
+    <div class="tableWrap"><table><thead><tr><th>क्र.</th><th>नाम</th><th>पिता / पति</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th><th>Port FPS IDs</th><th>Statuses</th></tr></thead><tbody id="fromOtherRows"></tbody></table></div>
+    <p class="hint">ये 52 कार्ड जो पहले Non-Transaction में थे, पर SRC_Trans_Int से जाँच पर किसी दूसरी दुकान से transaction हुए पाए गए।</p>
+  </div>
+
+  <div class="panel" id="portPanel">
+    <div class="resultHead">
+      <div><h3>5. Portability कार्ड्स (DetailedTrans से)</h3><p class="muted" id="portMeta"></p></div>
+      <div class="actions">
+        <button class="btn primary" id="portCsvBtn">CSV डाउनलोड</button>
+        <button class="btn outline" id="portPdfBtn">PDF / Print</button>
+      </div>
+    </div>
+    <div class="tableWrap"><table><thead><tr><th>क्र.</th><th>नाम</th><th>पिता / पति</th><th>राशन कार्ड नंबर</th><th>योजना</th><th>यूनिट</th><th>Port Check</th></tr></thead><tbody id="portRows"></tbody></table></div>
+    <p class="hint">ये आपकी दुकान के Key Register के कार्ड जो DetailedTrans/Rc में port_check !== Self से पकड़े गए।</p>
   </div>
 </div>
 
