@@ -51,7 +51,7 @@ export default async function handler(req,res){
     checkResults=await checkRcTransactionsParallel({rcNos:nonTxnRcNos,month,year,concurrency:5});
   }
 
-  // 6) अलग करें — verified Non-Transaction vs दूसरी दुकान से transaction
+  // 6) अलग करें
   const verifiedNonTxn=[];
   const portabilityFromOtherShops=[];
   let verifyErrors=0;
@@ -73,7 +73,6 @@ export default async function handler(req,res){
         verifyError: r.error
       });
     } else if(r.hasTransaction){
-      // हर transaction entry के लिए पंक्ति (Port FPS ID, तारीख, status)
       for(const t of r.transactions){
         portabilityFromOtherShops.push({
           sl: portabilityFromOtherShops.length+1,
@@ -88,7 +87,6 @@ export default async function handler(req,res){
         });
       }
     } else {
-      // सच में किसी भी दुकान से transaction नहीं
       verifiedNonTxn.push({
         sl: verifiedNonTxn.length+1,
         rcId: r.rc,
@@ -117,7 +115,6 @@ export default async function handler(req,res){
       };
     });
 
-  // ✅ सही counts: 52 में से जो दूसरी दुकान गए, वे Non-Transaction से घटें
   const nonTxnVerifiedCount = verifiedNonTxn.length;
   const fromOtherCount = portabilityFromOtherShops.length;
 
@@ -129,8 +126,8 @@ export default async function handler(req,res){
     keyRegisterCount:records.length,
     ownShopCount:cat.ownShopCount,
     portabilityCount:cat.portabilityCount + fromOtherCount,
-    nonTxnCount:nonTxnVerifiedCount,           // ✅ verified count
-    initialNonTxnCount:cat.nonTxnCount,         // 52 (पहले वाला)
+    nonTxnCount:nonTxnVerifiedCount,
+    initialNonTxnCount:cat.nonTxnCount,
     fromOtherCount,
     verifyErrors,
     mismatchCount:null,
