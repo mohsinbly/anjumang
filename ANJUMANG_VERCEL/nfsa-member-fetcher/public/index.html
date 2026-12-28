@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>NFSA Member Fetcher</title>
+  <style>
+    body { font-family: system-ui, 'Noto Sans Devanagari', Arial, sans-serif; background: #f3f6fa; color: #172334; margin: 0; padding: 24px; }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; }
+    .muted { color: #66778a; font-size: 13px; }
+    .panel { background: #fff; border: 1px solid #e2e9f0; border-radius: 14px; padding: 18px; margin-top: 16px; }
+    form { display: grid; grid-template-columns: repeat(5, 1fr) auto; gap: 10px; align-items: end; }
+    label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: #34465a; }
+    input { font: inherit; padding: 10px; border: 1px solid #d7e0e9; border-radius: 8px; }
+    button { font: inherit; font-weight: 700; padding: 10px 16px; border: 0; border-radius: 8px; background: #1769a6; color: #fff; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+    th, td { border-bottom: 1px solid #edf1f5; padding: 9px 10px; text-align: left; }
+    th { background: #f5f8fb; color: #4b5d70; font-size: 11px; }
+    .err { background: #fff1f2; border: 1px solid #fecdd3; color: #9f1239; padding: 10px 12px; border-radius: 8px; margin-top: 12px; }
+    .ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 10px 12px; border-radius: 8px; margin-top: 12px; }
+    .mono { font-family: ui-monospace, Menlo, monospace; }
+    @media (max-width: 800px) { form { grid-template-columns: 1fr 1fr; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>NFSA Member Fetcher</h1>
+  <p class="muted">ReportRegidWise.aspx से राशन कार्ड की सदस्य सूची निकालें।</p>
+
+  <div class="panel">
+    <form id="f">
+      <label>distCode<input name="distCode" value="146" required></label>
+      <label>fpsCode<input name="fpsCode" value="U0914600767800806" required></label>
+      <label>blockCode<input name="blockCode" value="100100300102" required></label>
+      <label>category
+        <select name="category">
+          <option value="BPL">BPL</option>
+          <option value="AAY">AAY</option>
+          <option value="PHH">PHH</option>
+        </select>
+      </label>
+      <label>rcNo<input name="rcNo" value="0914600767800806" required></label>
+      <button id="btn" type="submit">सदस्य सूची लाएँ</button>
+    </form>
+    <div id="msg"></div>
+  </div>
+
+  <div class="panel" id="resultPanel" hidden>
+    <div id="meta" class="muted"></div>
+    <table>
+      <thead>
+        <tr><th>क्र.</th><th>राशन कार्ड</th><th>नाम</th><th>पिता / पति</th><th>माता</th><th>यूनिट</th><th>पंजीकरण तिथि</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const msg = $('#msg');
+
+$('#f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.currentTarget);
+  const body = {
+    distCode: String(f.get('distCode')).trim(),
+    fpsCode: String(f.get('fpsCode')).trim(),
+    blockCode: String(f.get('blockCode')).trim(),
+    category: String(f.get('category')).trim(),
+    rcNo: String(f.get('rcNo')).trim()
+  };
+  const btn = $('#btn');
+  btn.disabled = true; btn.textContent = 'लोड हो रहा है…';
+  msg.innerHTML = '';
+  $('#resultPanel').hidden = true;
+
+  try {
+    const r = await fetch('/api/members/fetch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
+
+    msg.innerHTML = `<div class="ok">${d.memberCount} सदस्य मिले।</div>`;
+    $('#meta').textContent = `${d.heading || ''} · ${d.memberCount} सदस्य · ${d.url}`;
+    $('#rows').innerHTML = (d.members || []).map(m => `
+      <tr>
+        <td>${esc(m.sl)}</td>
+        <td class="mono">${esc(m.rcNo)}</td>
+        <td>${esc(m.name)}</td>
+        <td>${esc(m.fatherHusband)}</td>
+        <td>${esc(m.mother)}</td>
+        <td>${esc(m.units)}</td>
+        <td>${esc(m.regDate)}</td>
+      </tr>
+    `).join('') || `<tr><td colspan="7" style="text-align:center;color:#718196;padding:16px;">कोई सदस्य नहीं मिले।</td></tr>`;
+    $('#resultPanel').hidden = false;
+  } catch (err) {
+    msg.innerHTML = `<div class="err">${esc(err.message)}</div>`;
+  } finally {
+    btn.disabled = false; btn.textContent = 'सदस्य सूची लाएँ';
+  }
+});
+
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+</script>
+</body>
+</html>
