@@ -9,7 +9,6 @@
 </head>
 <body class="bg-slate-100 min-h-screen text-slate-800">
 
-<!-- हेडर -->
 <header class="bg-indigo-700 text-white shadow">
   <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
     <div>
@@ -22,7 +21,6 @@
 
 <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
 
-  <!-- स्टेप 1: जिला -->
   <section class="bg-white rounded-xl shadow p-4">
     <h2 class="font-semibold mb-2">1. जिला चुनें</h2>
     <div class="flex gap-2">
@@ -36,19 +34,16 @@
     <p class="text-xs text-slate-500 mt-2">डिफ़ॉल्ट: Agra (MSMxNDY=)</p>
   </section>
 
-  <!-- स्टेप 2: टाउन -->
   <section class="bg-white rounded-xl shadow p-4 hidden" id="townSection">
     <h2 class="font-semibold mb-2">2. टाउन चुनें (शहरी)</h2>
     <div id="townList" class="flex flex-wrap gap-2"></div>
   </section>
 
-  <!-- स्टेप 3: दुकान -->
   <section class="bg-white rounded-xl shadow p-4 hidden" id="shopSection">
     <h2 class="font-semibold mb-2">3. दुकान चुनें</h2>
     <div id="shopList" class="flex flex-wrap gap-2"></div>
   </section>
 
-  <!-- स्टेप 4: कार्ड -->
   <section class="bg-white rounded-xl shadow p-4 hidden" id="cardSection">
     <div class="flex items-center justify-between mb-3">
       <h2 class="font-semibold">4. राशन कार्ड सूची</h2>
@@ -160,8 +155,7 @@ function renderCards(cards, type) {
     `;
     body.appendChild(tr);
   });
-  document.getElementById('cardCount').textContent =
-    `${type} कार्ड: ${cards.length}`;
+  document.getElementById('cardCount').textContent = `${type} कार्ड: ${cards.length}`;
 }
 
 function downloadExcel() {

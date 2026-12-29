@@ -1,13 +1,13 @@
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 import json
-from _nfsa import BASE, new_session, fetch, parse_district_rows
+from nfsa import BASE, new_session, fetch, parse_district_rows
 
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         qs = parse_qs(urlparse(self.path).query)
-        val = qs.get("val", ["MSMxNDY="])[0]   # default Agra
+        val = qs.get("val", ["MSMxNDY="])[0]
 
         try:
             s = new_session()

@@ -1,4 +1,4 @@
-# Vercel पर साझा helper
+# Vercel पर साझा helper (पहले _nfsa.py था, अब nfsa.py)
 import re
 import requests
 from bs4 import BeautifulSoup
@@ -16,8 +16,10 @@ def new_session():
     """session बनाओ — fcs.up.gov.in + Default.aspx से cookie मिलती है"""
     s = requests.Session()
     s.headers.update(HEADERS)
-    s.get("https://fcs.up.gov.in/", timeout=20)
-    s.get(BASE + "Default.aspx", timeout=20)
+    r1 = s.get("https://fcs.up.gov.in/", timeout=20)
+    r2 = s.get(BASE + "Default.aspx", timeout=20)
+    if r1.status_code != 200 or r2.status_code != 200:
+        raise RuntimeError(f"session failed: fcs={r1.status_code}, default={r2.status_code}")
     return s
 
 

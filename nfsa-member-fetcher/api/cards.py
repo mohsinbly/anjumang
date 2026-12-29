@@ -1,7 +1,7 @@
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 import json
-from _nfsa import BASE, new_session, fetch, parse_cards
+from nfsa import BASE, new_session, fetch, parse_cards
 
 
 class handler(BaseHTTPRequestHandler):
