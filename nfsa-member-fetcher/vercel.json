@@ -1,8 +1,16 @@
 {
   "functions": {
     "api/*.py": {
-      "runtime": "python3.12",
       "maxDuration": 60
     }
-  }
+  },
+  "regions": [
+    "bom1"
+  ],
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/index.html"
+    }
+  ]
 }

@@ -1,31 +1,26 @@
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 import json
-from nfsa import BASE, new_session, fetch, parse_shops
-
+from nfsa import BASE, new_session, fetch, parse_shops, json_error
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        qs = parse_qs(urlparse(self.path).query)
-        town_val = qs.get("val", [""])[0]
-        if not town_val:
-            self.send_response(400)
-            self.end_headers()
-            self.wfile.write(b'{"ok":false,"error":"val required"}')
-            return
-
         try:
-            s = new_session()
-            r, soup = fetch(s, BASE + "ReportNikayWise.aspx", {"val": town_val},
-                            referer=BASE + "ReportDistrictWise.aspx")
-            shops = parse_shops(soup)
-            body = json.dumps({"ok": True, "town_val": town_val,
-                               "count": len(shops), "shops": shops},
-                              ensure_ascii=False)
-        except Exception as e:
-            body = json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False)
+            val = parse_qs(urlparse(self.path).query).get("val", [""])[0].strip()
+            if not val:
+                return self.send_json(400, {"ok": False, "error": "val parameter आवश्यक है।"})
+            session = new_session()
+            html = fetch(session, BASE + "ReportNikayWise.aspx", {"val": val})
+            shops = parse_shops(html)
+            self.send_json(200, {"ok": True, "count": len(shops), "shops": shops})
+        except Exception as exc:
+            self.send_json(502, json_error(exc))
 
-        self.send_response(200)
+    def send_json(self, status, data):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
-        self.wfile.write(body.encode("utf-8"))
+        self.wfile.write(body)
