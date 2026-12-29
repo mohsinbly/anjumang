@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UP NFSA डैशबोर्ड</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800">
+
+<!-- हेडर -->
+<header class="bg-indigo-700 text-white shadow">
+  <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+    <div>
+      <h1 class="text-xl font-bold">UP NFSA डैशबोर्ड</h1>
+      <p class="text-xs text-indigo-200">राशन कार्ड / लाभार्थी — शहरी क्षेत्र</p>
+    </div>
+    <span class="text-xs bg-indigo-500 px-2 py-1 rounded">Vercel</span>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+
+  <!-- स्टेप 1: जिला -->
+  <section class="bg-white rounded-xl shadow p-4">
+    <h2 class="font-semibold mb-2">1. जिला चुनें</h2>
+    <div class="flex gap-2">
+      <input id="districtVal" value="MSMxNDY=" placeholder="जिले का val (जैसे MSMxNDY=)"
+             class="border rounded px-3 py-2 flex-1 text-sm">
+      <button onclick="loadTowns()"
+              class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 text-sm">
+        टाउन लाओ
+      </button>
+    </div>
+    <p class="text-xs text-slate-500 mt-2">डिफ़ॉल्ट: Agra (MSMxNDY=)</p>
+  </section>
+
+  <!-- स्टेप 2: टाउन -->
+  <section class="bg-white rounded-xl shadow p-4 hidden" id="townSection">
+    <h2 class="font-semibold mb-2">2. टाउन चुनें (शहरी)</h2>
+    <div id="townList" class="flex flex-wrap gap-2"></div>
+  </section>
+
+  <!-- स्टेप 3: दुकान -->
+  <section class="bg-white rounded-xl shadow p-4 hidden" id="shopSection">
+    <h2 class="font-semibold mb-2">3. दुकान चुनें</h2>
+    <div id="shopList" class="flex flex-wrap gap-2"></div>
+  </section>
+
+  <!-- स्टेप 4: कार्ड -->
+  <section class="bg-white rounded-xl shadow p-4 hidden" id="cardSection">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="font-semibold">4. राशन कार्ड सूची</h2>
+      <div class="flex gap-2">
+        <button onclick="loadCards('PHH')"
+                class="text-sm px-3 py-1.5 rounded bg-emerald-600 text-white hover:bg-emerald-700">PHH</button>
+        <button onclick="loadCards('AAY')"
+                class="text-sm px-3 py-1.5 rounded bg-amber-600 text-white hover:bg-amber-700">AAY</button>
+        <button onclick="downloadExcel()"
+                class="text-sm px-3 py-1.5 rounded bg-slate-700 text-white hover:bg-slate-800">Excel डाउनलोड</button>
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-slate-200 text-left">
+          <tr>
+            <th class="px-2 py-1">क्र.</th>
+            <th class="px-2 py-1">राशन कार्ड</th>
+            <th class="px-2 py-1">धारक</th>
+            <th class="px-2 py-1">पिता/पति</th>
+            <th class="px-2 py-1">माता</th>
+            <th class="px-2 py-1">यूनिट</th>
+            <th class="px-2 py-1">तिथि</th>
+            <th class="px-2 py-1">Card type</th>
+          </tr>
+        </thead>
+        <tbody id="cardBody" class="divide-y"></tbody>
+      </table>
+    </div>
+    <p id="cardCount" class="text-xs text-slate-500 mt-2"></p>
+  </section>
+
+</main>
+
+<script>
+let currentShop = null;
+let currentTownVal = null;
+let currentCards = { PHH: [], AAY: [] };
+
+async function api(path, params={}) {
+  const q = new URLSearchParams(params).toString();
+  const res = await fetch(`${path}?${q}`);
+  return res.json();
+}
+
+async function loadTowns() {
+  const val = document.getElementById('districtVal').value.trim();
+  const data = await api('/api/towns', { val });
+  if (!data.ok) { alert('त्रुटि: ' + data.error); return; }
+
+  const list = document.getElementById('townList');
+  list.innerHTML = '';
+  data.towns.forEach(t => {
+    const btn = document.createElement('button');
+    btn.className = 'text-sm px-3 py-1.5 rounded border hover:bg-indigo-50';
+    btn.textContent = `${t.name} (${t.total_cards})`;
+    btn.onclick = () => loadShops(t.val, t.name);
+    list.appendChild(btn);
+  });
+  document.getElementById('townSection').classList.remove('hidden');
+  document.getElementById('shopSection').classList.add('hidden');
+  document.getElementById('cardSection').classList.add('hidden');
+}
+
+async function loadShops(townVal, townName) {
+  currentTownVal = townVal;
+  const data = await api('/api/shops', { val: townVal });
+  if (!data.ok) { alert('त्रुटि: ' + data.error); return; }
+
+  const list = document.getElementById('shopList');
+  list.innerHTML = '';
+  data.shops.forEach(s => {
+    const btn = document.createElement('button');
+    btn.className = 'text-sm px-3 py-1.5 rounded border hover:bg-emerald-50';
+    btn.textContent = `${s.shop_name} (PHH ${s.p_cards} | AAY ${s.aay_cards})`;
+    btn.onclick = () => { currentShop = s; document.getElementById('cardSection').classList.remove('hidden'); };
+    list.appendChild(btn);
+  });
+  document.getElementById('shopSection').classList.remove('hidden');
+  document.getElementById('cardSection').classList.add('hidden');
+}
+
+async function loadCards(type) {
+  if (!currentShop) return;
+  const val = type === 'PHH' ? currentShop.phh_val : currentShop.aay_val;
+  if (!val) { alert(type + ' का val नहीं है'); return; }
+
+  const data = await api('/api/cards', { val, type });
+  if (!data.ok) { alert('त्रुटि: ' + data.error); return; }
+
+  currentCards[type] = data.cards;
+  renderCards(data.cards, type);
+}
+
+function renderCards(cards, type) {
+  const body = document.getElementById('cardBody');
+  body.innerHTML = '';
+  cards.forEach(c => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="px-2 py-1">${c.cr}</td>
+      <td class="px-2 py-1 font-mono text-xs">${c.ration_card_no}</td>
+      <td class="px-2 py-1">${c.head_name}</td>
+      <td class="px-2 py-1">${c.father_husband}</td>
+      <td class="px-2 py-1">${c.mother_name}</td>
+      <td class="px-2 py-1 text-center">${c.units}</td>
+      <td class="px-2 py-1">${c.issue_date}</td>
+      <td class="px-2 py-1 font-semibold text-${type==='PHH'?'emerald':'amber'}-700">${c['Card type']}</td>
+    `;
+    body.appendChild(tr);
+  });
+  document.getElementById('cardCount').textContent =
+    `${type} कार्ड: ${cards.length}`;
+}
+
+function downloadExcel() {
+  if (!currentShop) return;
+  const wb = XLSX.utils.book_new();
+  ['PHH', 'AAY'].forEach(type => {
+    const rows = currentCards[type];
+    if (rows && rows.length) {
+      const ws = XLSX.utils.json_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, ws, type);
+    }
+  });
+  if (wb.SheetNames.length === 0) { alert('पहले PHH/AAY लोड करें'); return; }
+  XLSX.writeFile(wb, `${currentShop.shop_name.replace(/\s+/g,'_')}.xlsx`);
+}
+</script>
+</body>
+</html>
